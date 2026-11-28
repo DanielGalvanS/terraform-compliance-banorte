@@ -16,6 +16,7 @@ centro_costos    = "cc-0000"
 # moneda_facturacion    = "USD"
 # correos_alertas_costo = ["equipo@example.com"]
 
-# Login real con Identity Platform. Déjalo en false hasta crear los usuarios y
-# la llave del navegador con scripts/identidad/crear_usuarios.sh.
-# login_real = true
+# Login real con Identity Platform: activo por defecto. Solo al recrear el
+# ambiente, déjalo en false hasta crear los usuarios y la llave del navegador
+# con scripts/identidad/crear_usuarios.sh; después quita esta línea.
+# login_real = false
