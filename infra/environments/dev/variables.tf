@@ -66,10 +66,11 @@ variable "login_real" {
     La API verifica los tokens de Identity Platform (AUTH_MODO=jwks) en vez de
     aceptar los usuarios de demostración.
 
-    Se activa DESPUÉS de crear los usuarios y la llave del navegador con
-    scripts/identidad/crear_usuarios.sh: si se activa antes, nadie puede
-    entrar. Ver docs/despliegue.md.
+    Activo en dev. Al recrear el ambiente desde cero, fíjalo en false en
+    terraform.tfvars hasta crear los usuarios y la llave del navegador con
+    scripts/identidad/crear_usuarios.sh: si la API exige Identity Platform
+    antes, nadie puede entrar. Ver docs/despliegue.md.
   DESC
   type        = bool
-  default     = false
+  default     = true
 }

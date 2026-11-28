@@ -99,6 +99,10 @@ entrar**, así que este paso no es opcional fuera de una demo.
 El orden importa: si la API pasa a Identity Platform antes de que existan los
 usuarios y la llave del navegador, nadie puede entrar.
 
+En dev ya está hecho y `login_real` vale `true` por defecto. Al recrear el
+ambiente desde cero, pon `login_real = false` en `terraform.tfvars` durante los
+pasos 1 a 3 y quítalo en el 4, en vez de abrir otro pull request.
+
 1. **Aplicar cambios** (con `login_real` todavía en `false`). Habilita Identity
    Platform y la API sigue con la demo.
 2. Crear los usuarios y la llave del navegador. Lo corre alguien con permisos
