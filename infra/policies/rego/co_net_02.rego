@@ -9,9 +9,9 @@ import data.lib
 deny contains msg if {
 	some regla in lib.recursos_afectados(input, "google_compute_firewall")
 	despues := regla.change.after
-	despues.direction == "INGRESS"
+	lib.de_entrada(despues)
 
-	some rango in despues.source_ranges
+	some rango in lib.origenes(despues)
 	lib.abierto_a_internet(rango)
 
 	some permiso in despues.allow
