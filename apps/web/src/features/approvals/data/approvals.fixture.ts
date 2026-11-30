@@ -2,7 +2,10 @@ import type { ApprovalRequest } from '../model'
 
 export const approvalRequests: ApprovalRequest[] = [
   {
-    id: 881,
+    id: '881',
+    folio: 'APR-881',
+    riskLabel: 'RIESGO DEL CAMBIO',
+    rationaleLabel: 'JUSTIFICACIÓN DEL AGENTE',
     severity: 'Crítica',
     environment: 'Prod',
     title: 'Restringir SSH a rango corporativo',
@@ -15,7 +18,10 @@ export const approvalRequests: ApprovalRequest[] = [
     channels: 'Enviada por Slack',
   },
   {
-    id: 879,
+    id: '879',
+    folio: 'APR-879',
+    riskLabel: 'RIESGO DEL CAMBIO',
+    rationaleLabel: 'JUSTIFICACIÓN DEL AGENTE',
     severity: 'Alta',
     environment: 'Prod',
     title: 'Rotar clave CMEK de Cloud SQL',

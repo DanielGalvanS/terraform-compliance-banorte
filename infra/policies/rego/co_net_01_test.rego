@@ -77,3 +77,79 @@ test_protocolo_desconocido_sigue_avisando if {
 	entrada := regla_net01("0.0.0.0/0", [{"protocol": "6"}])
 	count(mensajes_de("CO-NET-01")) == 2 with input as entrada
 }
+
+# Evasiones que la compuerta dejaba pasar (revisión del 29 nov).
+
+# Sin `direction`, GCP crea la regla como INGRESS.
+test_rechaza_ssh_sin_direction if {
+	entrada := {"resource_changes": [{
+		"address": "google_compute_firewall.sin_direction",
+		"type": "google_compute_firewall",
+		"change": {
+			"actions": ["create"],
+			"after": {"source_ranges": ["0.0.0.0/0"], "allow": [{"protocol": "tcp", "ports": ["22"]}]},
+		},
+	}]}
+	count(mensajes_de("CO-NET-01")) == 1 with input as entrada
+}
+
+# Sin ningún origen, GCP usa 0.0.0.0/0.
+test_rechaza_ssh_sin_origen if {
+	entrada := {"resource_changes": [{
+		"address": "google_compute_firewall.sin_origen",
+		"type": "google_compute_firewall",
+		"change": {
+			"actions": ["create"],
+			"after": {"direction": "INGRESS", "allow": [{"protocol": "tcp", "ports": ["22"]}]},
+		},
+	}]}
+	count(mensajes_de("CO-NET-01")) == 1 with input as entrada
+}
+
+# Con source_tags, el origen son otras VMs de la red, no internet.
+test_permite_ssh_desde_etiquetas if {
+	entrada := {"resource_changes": [{
+		"address": "google_compute_firewall.por_etiqueta",
+		"type": "google_compute_firewall",
+		"change": {
+			"actions": ["create"],
+			"after": {"direction": "INGRESS", "source_tags": ["bastion"], "allow": [{"protocol": "tcp", "ports": ["22"]}]},
+		},
+	}]}
+	count(mensajes_de("CO-NET-01")) == 0 with input as entrada
+}
+
+# Las dos mitades de internet cubren lo mismo que 0.0.0.0/0.
+test_rechaza_ssh_desde_mitades_de_internet if {
+	entrada := regla_net01("0.0.0.0/1", [{"protocol": "tcp", "ports": ["22"]}])
+	count(mensajes_de("CO-NET-01")) == 1 with input as entrada
+}
+
+test_rechaza_ssh_desde_bloque_publico_amplio if {
+	entrada := regla_net01("35.0.0.0/8", [{"protocol": "tcp", "ports": ["22"]}])
+	count(mensajes_de("CO-NET-01")) == 1 with input as entrada
+}
+
+test_rechaza_ssh_desde_ipv6_amplio if {
+	entrada := regla_net01("2000::/3", [{"protocol": "tcp", "ports": ["22"]}])
+	count(mensajes_de("CO-NET-01")) == 1 with input as entrada
+}
+
+# Un rango privado amplio no es internet.
+test_permite_ssh_desde_red_privada if {
+	entrada := regla_net01("10.0.0.0/8", [{"protocol": "tcp", "ports": ["22"]}])
+	count(mensajes_de("CO-NET-01")) == 0 with input as entrada
+}
+
+# Una regla de salida no expone nada.
+test_permite_salida_al_22 if {
+	entrada := {"resource_changes": [{
+		"address": "google_compute_firewall.salida",
+		"type": "google_compute_firewall",
+		"change": {
+			"actions": ["create"],
+			"after": {"direction": "EGRESS", "destination_ranges": ["0.0.0.0/0"], "allow": [{"protocol": "tcp", "ports": ["22"]}]},
+		},
+	}]}
+	count(mensajes_de("CO-NET-01")) == 0 with input as entrada
+}
