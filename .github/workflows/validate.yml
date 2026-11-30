@@ -1,7 +1,7 @@
 name: Validar Terraform
 
-# Se ejecuta en cada pull request. Es el primer
-# filtro: formato y sintaxis, antes de gastar tiempo en políticas o en un plan.
+# Se ejecuta en cada pull request. Es el primer filtro: formato, sintaxis y
+# análisis estático, antes de gastar tiempo en políticas o en un plan.
 on:
   # Sin filtro de rutas en los PR: este workflow es un check obligatorio de
   # main, y uno que no corre deja el PR esperando para siempre.
@@ -10,6 +10,7 @@ on:
     branches: [main]
     paths:
       - 'infra/**'
+      - '.checkov.yaml'
 
 # Mínimo privilegio: este workflow solo necesita leer el código.
 permissions:
@@ -18,6 +19,8 @@ permissions:
 # Versiones fijas, como exige el reto. Subirlas es un cambio explícito.
 env:
   TERRAFORM_VERSION: '1.16.4'
+  CHECKOV_VERSION: '3.4.3'
+  PYTHON_VERSION: '3.12'
 
 jobs:
   formato:
@@ -104,3 +107,39 @@ jobs:
           # probado nada. Mejor decirlo que fingir que se comprobó algo.
           echo "Módulos con pruebas: ${encontrados}"
           exit "${hubo_error}"
+
+  analisis_estatico:
+    name: Análisis estático (Checkov)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      # Versión exacta: una regla nueva de Checkov no debe poner un PR en rojo
+      # sin que nadie haya cambiado nada. Subirla es un PR propio.
+      - name: Instalar Checkov
+        run: python -m pip install --disable-pip-version-check "checkov==${CHECKOV_VERSION}"
+
+      # Lee el HCL de infra/ sin credenciales ni plan. Las omisiones y su motivo
+      # están en .checkov.yaml; cualquier hallazgo nuevo falla el job.
+      - name: checkov
+        run: |
+          set -euo pipefail
+          mkdir -p resultados-checkov
+          checkov --directory infra --config-file .checkov.yaml --compact \
+            --output cli --output json --output sarif \
+            --output-file-path console,resultados-checkov/checkov.json,resultados-checkov/checkov.sarif
+
+      # Los resultados se publican también cuando hay hallazgos: es justo
+      # cuando el revisor necesita leerlos.
+      - name: Publicar resultados
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: checkov-${{ github.event.pull_request.number || github.sha }}
+          path: resultados-checkov/
+          if-no-files-found: warn
+          retention-days: 30

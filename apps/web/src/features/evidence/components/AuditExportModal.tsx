@@ -5,11 +5,13 @@ import type { ExportFormat } from '../model'
 type AuditExportModalProps = {
   formats: ExportFormat[]
   onClose: () => void
-  onExport: (formatId: string) => void
+  onExport: (formatId: ExportFormat['id']) => void
+  /** Mientras se genera, el botón no acepta otro clic. */
+  busy?: boolean
 }
 
-export function AuditExportModal({ formats, onClose, onExport }: AuditExportModalProps) {
-  const [selected, setSelected] = useState(formats[0]?.id ?? '')
+export function AuditExportModal({ formats, onClose, onExport, busy = false }: AuditExportModalProps) {
+  const [selected, setSelected] = useState<ExportFormat['id']>(formats[0]?.id ?? 'csv')
 
   return (
     <Modal className="export-modal" onClose={onClose} showCloseButton>
@@ -18,7 +20,8 @@ export function AuditExportModal({ formats, onClose, onExport }: AuditExportModa
       </div>
       <h2>Exportar paquete de auditoría</h2>
       <p>
-        Incluye reporte ejecutivo, detalle de controles, evidencias y cadena de integridad.
+        Todos los marcos, ambientes y fechas, con la integridad de la cadena de evidencia. Para
+        acotar por marco, ambiente o periodo, usa «Generar reporte de cumplimiento».
       </p>
       <div className="export-options">
         {formats.map((format) => (
@@ -40,8 +43,8 @@ export function AuditExportModal({ formats, onClose, onExport }: AuditExportModa
         <Button variant="secondary" onClick={onClose}>
           Cancelar
         </Button>
-        <Button icon="download" onClick={() => onExport(selected)}>
-          Generar exportación
+        <Button icon="download" onClick={() => onExport(selected)} disabled={busy}>
+          {busy ? 'Generando…' : 'Generar exportación'}
         </Button>
       </div>
     </Modal>

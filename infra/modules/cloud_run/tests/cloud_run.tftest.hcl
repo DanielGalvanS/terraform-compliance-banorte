@@ -113,3 +113,27 @@ run "rechaza_demasiadas_instancias" {
 
   expect_failures = [var.max_instancias]
 }
+
+run "instancia_minima_para_no_perder_datos" {
+  command = plan
+
+  variables {
+    min_instancias = 1
+  }
+
+  assert {
+    condition     = google_cloud_run_v2_service.este.template[0].scaling[0].min_instance_count == 1
+    error_message = "Con min_instancias = 1 la instancia debe quedar siempre encendida."
+  }
+}
+
+run "rechaza_minimo_mayor_que_el_tope" {
+  command = plan
+
+  variables {
+    min_instancias = 2
+    max_instancias = 1
+  }
+
+  expect_failures = [var.min_instancias]
+}

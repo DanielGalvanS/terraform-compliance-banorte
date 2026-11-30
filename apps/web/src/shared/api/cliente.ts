@@ -49,6 +49,13 @@ export type SesionApi =
 
 export type YoApi = paths['/yo']['get']['responses'][200]['content']['application/json']
 
+export type FiltroReporteApi = NonNullable<
+  paths['/reportes/cumplimiento']['get']['parameters']['query']
+>
+
+export type ReporteApi =
+  paths['/reportes/cumplimiento']['get']['responses'][200]['content']['application/json']
+
 /**
  * Token de la sesión. Vive en memoria y no en localStorage: un script inyectado
  * en la página podría leer localStorage y llevárselo. El costo es que al
@@ -131,6 +138,43 @@ async function pedir<T>(ruta: string, señal?: AbortSignal): Promise<T> {
   return (await respuesta.json()) as T
 }
 
+/**
+ * Descarga un archivo de la API como Blob, con el mismo token y el mismo
+ * manejo del 401 que el resto de las peticiones. El tiempo límite es mayor:
+ * un reporte con todo el periodo tarda más que una lista.
+ */
+async function descargar(ruta: string, accept: string): Promise<Blob> {
+  if (!hayApi) throw new ErrorApi('No hay API configurada')
+
+  let respuesta: Response
+  try {
+    respuesta = await fetch(`${URL_API}${ruta}`, {
+      headers: cabeceras({ accept }),
+      signal: AbortSignal.timeout(TIEMPO_LIMITE_MS * 6),
+    })
+  } catch (causa) {
+    throw new ErrorApi(
+      causa instanceof DOMException && causa.name === 'TimeoutError'
+        ? 'La API no respondió a tiempo'
+        : 'No se pudo contactar con la API',
+    )
+  }
+
+  revisarSesion(respuesta)
+  if (!respuesta.ok) {
+    throw new ErrorApi(`La API respondió ${respuesta.status}`, respuesta.status)
+  }
+  return respuesta.blob()
+}
+
+/** Query string sin los filtros vacíos: «?marco=» no es lo mismo que no filtrar. */
+function consulta(parametros: Record<string, string | undefined>): string {
+  const definidos = Object.entries(parametros).filter(
+    (par): par is [string, string] => par[1] !== undefined && par[1] !== '',
+  )
+  return definidos.length === 0 ? '' : `?${new URLSearchParams(definidos).toString()}`
+}
+
 async function enviar<T>(ruta: string, cuerpo: unknown): Promise<T> {
   if (!hayApi) throw new ErrorApi('No hay API configurada')
 
@@ -152,7 +196,12 @@ async function enviar<T>(ruta: string, cuerpo: unknown): Promise<T> {
     const cuerpoError = (await respuesta.json()) as { error: string; motivos: MotivoRechazo[] }
     throw new ErrorValidacion(cuerpoError.error, cuerpoError.motivos)
   }
-  if (!respuesta.ok) throw new ErrorApi(`La API respondió ${respuesta.status}`, respuesta.status)
+  if (!respuesta.ok) {
+    // 403 y 409 traen el motivo en `error` (por ejemplo «ya se decidió»); es
+    // más útil que el número.
+    const detalle = (await respuesta.json().catch(() => null)) as { error?: string } | null
+    throw new ErrorApi(detalle?.error ?? `La API respondió ${respuesta.status}`, respuesta.status)
+  }
   return (await respuesta.json()) as T
 }
 
@@ -163,9 +212,18 @@ export const clienteApi = {
   listarExcepciones: (señal?: AbortSignal) =>
     pedir<RespuestaExcepciones>('/excepciones', señal),
   crearExcepcion: (nueva: NuevaExcepcionApi) => enviar<ExcepcionApi>('/excepciones', nueva),
+  /** Quién decide sale del token; la API impide decidir la solicitud propia. */
+  decidirExcepcion: (id: string, decision: 'aprobar' | 'rechazar', comentario: string) =>
+    enviar<ExcepcionApi>(`/excepciones/${encodeURIComponent(id)}/${decision}`, { comentario }),
   listarRecursos: (señal?: AbortSignal) => pedir<RespuestaRecursos>('/recursos', señal),
   listarEvidencia: (señal?: AbortSignal) =>
     pedir<RespuestaEvidencia>('/evidencia', señal),
   iniciarSesion: (credenciales: CredencialesApi) => enviar<SesionApi>('/sesion', credenciales),
   yo: (señal?: AbortSignal) => pedir<YoApi>('/yo', señal),
+  /** El reporte de cumplimiento como archivo, en JSON o CSV según `formato`. */
+  descargarReporte: (filtro: FiltroReporteApi) =>
+    descargar(
+      `/reportes/cumplimiento${consulta(filtro)}`,
+      filtro.formato === 'csv' ? 'text/csv' : 'application/json',
+    ),
 }
