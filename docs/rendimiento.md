@@ -2,9 +2,9 @@
 
 Método, y dónde se anotan los resultados.
 
-> **Sin resultados todavía.** Las pruebas necesitan el ambiente desplegado y
-> aún no hay proyecto de GCP. Este documento define el método para que, cuando
-> lo haya, solo quede ejecutarlo y llenar las tablas.
+> **Primera ejecución: 29 nov 2026** en `dev` (resultados abajo). Cumplen
+> latencia y Cloud SQL; throughput e IOPS quedan por debajo, como se esperaba
+> con `e2-micro`. Falta cronometrar el despliegue completo.
 
 ## Qué se mide
 
@@ -102,8 +102,30 @@ desde tu equipo, porque la cuenta de servicio de las VMs no puede leer el
 secreto:
 
 ```bash
-gcloud secrets versions access latest --secret=contrasena-sql
+gcloud secrets versions access latest --secret=contrasena-sql --project=TU-PROYECTO
 ```
+
+El secreto y el usuario no los crea Terraform, para que la contraseña no quede
+en el estado. La primera vez se crean a mano, una sola vez:
+
+```bash
+umask 077; openssl rand -base64 30 | tr -d '/+=\n' | head -c 32 > pw
+gcloud secrets versions add contrasena-sql --data-file=pw --project=TU-PROYECTO
+gcloud sql users create pruebas --instance=sql-mdc-dev-01 --password="$(cat pw)" --project=TU-PROYECTO
+gcloud sql databases create rendimiento --instance=sql-mdc-dev-01 --project=TU-PROYECTO
+rm pw
+```
+
+Para no teclearla, se le puede pasar por la entrada estándar desde tu equipo:
+
+```bash
+gcloud secrets versions access latest --secret=contrasena-sql --project=TU-PROYECTO |
+  gcloud compute ssh vm-mdc-dev-02 --zone=us-central1-a --tunnel-through-iap \
+    --command='IFS= read -r PGPASSWORD; export PGPASSWORD; ~/rendimiento/sql.sh IP_PRIVADA_SQL pruebas rendimiento'
+```
+
+Conviene correr las tres pruebas (cliente de red, disco y SQL) en la misma VM,
+`vm-mdc-dev-02`: así todos los resultados quedan en una sola carpeta.
 
 ### 5. Resumir
 
@@ -120,19 +142,35 @@ media por buena.
 
 ## Resultados
 
-Por llenar tras la primera ejecución, con la salida de `resumir.py`.
+Primera ejecución, salida de `resumir.py`. La corrió Bernardo desde
+`vm-mdc-dev-02` contra `vm-mdc-dev-01` (red) y la IP privada de Cloud SQL.
 
 | Métrica | Corrida 1 | Corrida 2 | Corrida 3 | Media | Objetivo | ¿Cumple? |
 | --- | --- | --- | --- | --- | --- | --- |
-| Latencia de red | | | | | ≤ 25 ms | |
-| Throughput | | | | | ≥ 7 Gbps | |
-| IOPS | | | | | ≥ 12 000 | |
-| Cloud SQL | | | | | ≤ 50 ms | |
-| Despliegue | | | | | ≤ 10 min | |
+| Latencia de red | 0.36 | 0.35 | 0.34 | 0.35 ms | ≤ 25 ms | Sí |
+| Throughput | 0.92 | 0.98 | 0.98 | 0.96 Gbps | ≥ 7 Gbps | No |
+| IOPS | 3 211 | 3 142 | 3 138 | 3 164 | ≥ 12 000 | No |
+| Cloud SQL | 40.4 | 48.07 | 52.71 | 47.06 ms | ≤ 50 ms | Sí |
+| Despliegue | | | | | ≤ 10 min | Sin medir |
 
-**Condiciones de la ejecución:** anotar fecha, región, zona, tipo de máquina,
-tier de Cloud SQL y si había otra carga en el proyecto. Sin eso, los números no
-se pueden comparar entre corridas.
+**Condiciones de la ejecución:** 29 nov 2026, 23:44 UTC; `us-central1-a`; dos
+`e2-micro` (2 vCPU compartidas, 1 GB) con Debian 12 y disco `pd-balanced` de
+20 GB; Cloud SQL PostgreSQL 15 `db-g1-small` con SSL obligatorio; sin otra
+carga en el proyecto. `pgbench` con escala y clientes por defecto del script.
+
+**Lectura honesta:**
+
+- **Throughput.** Una `e2-micro` tiene un tope de salida de 1 Gbps, y se midió
+  0.96: el enlace está lleno, el límite es la máquina. Los 7 Gbps piden al
+  menos una `e2-standard-8` o `n2-standard-4` (tope de 16 y 10 Gbps).
+- **IOPS.** 3 164 es justo el tope de un `pd-balanced` de 20 GB (3 000 de base
+  más ráfaga). Las 12 000 piden un `pd-ssd` de ~400 GB o un `pd-balanced` más
+  grande en una máquina con más vCPU.
+- **Cloud SQL.** Cumple, pero cerca del límite (la tercera corrida pasó de 50
+  ms). Con `db-g1-small` (CPU compartida) la variación es esperable.
+- **Despliegue.** Hay que destruir y recrear el ambiente completo para medirlo
+  con el criterio de abajo; los applies que ya corrieron fueron parciales o
+  incluyen la espera de aprobación, así que no sirven como medida.
 
 ## Destruir y recrear
 
