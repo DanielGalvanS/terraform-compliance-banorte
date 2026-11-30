@@ -1,4 +1,4 @@
-import type { Finding, FindingsSummary } from '../model'
+import type { Finding } from '../model'
 
 export const findings: Finding[] = [
   {
@@ -148,12 +148,3 @@ export const findings: Finding[] = [
 ]
 
 /** Portfolio totals, which include findings outside the current page of rows. */
-export const findingsSummary: FindingsSummary = {
-  counts: [
-    { severity: 'Crítica', count: 2 },
-    { severity: 'Alta', count: 4 },
-    { severity: 'Media', count: 6 },
-    { severity: 'Baja', count: 3 },
-  ],
-  totalLabel: '15 hallazgos · 12 abiertos',
-}
