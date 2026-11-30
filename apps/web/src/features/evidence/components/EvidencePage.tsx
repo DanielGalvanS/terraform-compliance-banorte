@@ -1,7 +1,10 @@
+import { useState } from 'react'
 import { exceptionsRepository } from '@/features/exceptions'
+import { ErrorApi } from '@/shared/api'
 import { useDisclosure, useToast } from '@/shared/hooks'
 import { Button, Card, PageTitle, Toast } from '@/shared/ui'
 import { evidenceRepository } from '../api/evidenceRepository'
+import { descargarArchivo, generarReporte, type FiltroReporte } from '../api/reporte'
 import { useEvidenciaApi } from '../hooks/useEvidenciaApi'
 import { ActiveExceptionsCard } from './ActiveExceptionsCard'
 import { AuditExportModal } from './AuditExportModal'
@@ -13,6 +16,31 @@ export function EvidencePage() {
   const exportDialog = useDisclosure()
   const toast = useToast()
   const evidencia = useEvidenciaApi()
+  const [generando, setGenerando] = useState(false)
+
+  /** Pide el reporte y lo descarga; el aviso dice de dónde salieron los datos. */
+  const exportar = async (filtro: FiltroReporte) => {
+    setGenerando(true)
+    try {
+      const archivo = await generarReporte(filtro)
+      descargarArchivo(archivo)
+      toast.show(
+        archivo.deEjemplo
+          ? `${archivo.nombre} descargado con datos de ejemplo (sin API)`
+          : `${archivo.nombre} descargado`,
+      )
+      return true
+    } catch (causa) {
+      toast.show(
+        causa instanceof ErrorApi
+          ? `No se pudo generar el reporte: ${causa.message}`
+          : 'No se pudo generar el reporte',
+      )
+      return false
+    } finally {
+      setGenerando(false)
+    }
+  }
   const activeExceptions = exceptionsRepository
     .list()
     .filter((exception) => exception.state === 'Activa')
@@ -39,7 +67,8 @@ export function EvidencePage() {
       )}
       <ReportBuilder
         options={evidenceRepository.getReportOptions()}
-        onGenerate={() => toast.show('Reporte en preparación. Te avisaremos al terminar.')}
+        onGenerate={(filtro) => void exportar(filtro)}
+        busy={generando}
       />
       <div className="evidence-grid">
         {evidencia.estado === 'listo' && (
@@ -56,9 +85,12 @@ export function EvidencePage() {
         <AuditExportModal
           formats={evidenceRepository.getExportFormats()}
           onClose={exportDialog.close}
-          onExport={() => {
-            exportDialog.close()
-            toast.show('Paquete de auditoría generado')
+          busy={generando}
+          onExport={(formato) => {
+            // Sin filtros: el paquete completo. Se cierra solo si salió bien.
+            void exportar({ marco: '', ambiente: '', desde: '', hasta: '', formato }).then(
+              (ok) => ok && exportDialog.close(),
+            )
           }}
         />
       )}

@@ -1,24 +1,47 @@
+import { useState, type FormEvent } from 'react'
 import { Button, Icon } from '@/shared/ui'
+import type { FiltroReporte } from '../api/reporte'
 import type { ReportOptions } from '../model'
 
 type ReportBuilderProps = {
   options: ReportOptions
-  onGenerate: () => void
+  onGenerate: (filtro: FiltroReporte) => void
+  /** Mientras se genera, el botón no acepta otro clic. */
+  busy?: boolean
 }
 
-export function ReportBuilder({ options, onGenerate }: ReportBuilderProps) {
+const INICIAL: FiltroReporte = { marco: '', ambiente: '', desde: '', hasta: '', formato: 'csv' }
+
+export function ReportBuilder({ options, onGenerate, busy = false }: ReportBuilderProps) {
+  const [filtro, setFiltro] = useState<FiltroReporte>(INICIAL)
+  const cambiar = <K extends keyof FiltroReporte>(campo: K, valor: FiltroReporte[K]) =>
+    setFiltro((actual) => ({ ...actual, [campo]: valor }))
+
+  // La API rechaza un periodo invertido; mejor no dejar enviarlo.
+  const periodoInvertido = filtro.desde !== '' && filtro.hasta !== '' && filtro.desde > filtro.hasta
+
+  const enviar = (evento: FormEvent) => {
+    evento.preventDefault()
+    if (!periodoInvertido) onGenerate(filtro)
+  }
+
   return (
-    <div className="report-builder">
+    <form className="report-builder" onSubmit={enviar}>
       <div>
         <Icon name="evidence" />
         <span>
           <strong>Generar reporte de cumplimiento</strong>
-          <small>Paquete firmado con evidencia y anexos</small>
+          <small>
+            {periodoInvertido
+              ? '«Desde» no puede ser posterior a «hasta»'
+              : 'Hallazgos, excepciones y evidencia del periodo'}
+          </small>
         </span>
       </div>
       <label>
         Marco
-        <select>
+        <select value={filtro.marco} onChange={(e) => cambiar('marco', e.target.value)}>
+          <option value="">Todos</option>
           {options.frameworks.map((framework) => (
             <option key={framework}>{framework}</option>
           ))}
@@ -26,23 +49,47 @@ export function ReportBuilder({ options, onGenerate }: ReportBuilderProps) {
       </label>
       <label>
         Ambiente
-        <select>
+        <select
+          value={filtro.ambiente}
+          onChange={(e) => cambiar('ambiente', e.target.value as FiltroReporte['ambiente'])}
+        >
+          <option value="">Todos</option>
           {options.environments.map((environment) => (
             <option key={environment}>{environment}</option>
           ))}
         </select>
       </label>
       <label>
-        Periodo
-        <select>
-          {options.periods.map((period) => (
-            <option key={period}>{period}</option>
-          ))}
+        Desde
+        <input
+          type="date"
+          value={filtro.desde}
+          max={filtro.hasta || undefined}
+          onChange={(e) => cambiar('desde', e.target.value)}
+        />
+      </label>
+      <label>
+        Hasta
+        <input
+          type="date"
+          value={filtro.hasta}
+          min={filtro.desde || undefined}
+          onChange={(e) => cambiar('hasta', e.target.value)}
+        />
+      </label>
+      <label>
+        Formato
+        <select
+          value={filtro.formato}
+          onChange={(e) => cambiar('formato', e.target.value as FiltroReporte['formato'])}
+        >
+          <option value="csv">CSV</option>
+          <option value="json">JSON</option>
         </select>
       </label>
-      <Button variant="secondary" onClick={onGenerate}>
-        Generar reporte
+      <Button variant="secondary" type="submit" icon="download" disabled={busy || periodoInvertido}>
+        {busy ? 'Generando…' : 'Descargar reporte'}
       </Button>
-    </div>
+    </form>
   )
 }
