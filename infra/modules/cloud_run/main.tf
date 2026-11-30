@@ -43,6 +43,36 @@ resource "google_cloud_run_v2_service" "este" {
           value = env.value
         }
       }
+
+      # Variables cuyo valor vive en Secret Manager. Cloud Run lo lee al
+      # arrancar la instancia con la cuenta del servicio: el valor no pasa
+      # por Terraform, ni por su estado, ni por la definición del servicio.
+      dynamic "env" {
+        for_each = var.variables_secretas
+        content {
+          name = env.key
+          value_source {
+            secret_key_ref {
+              secret  = env.value.secreto
+              version = env.value.version
+            }
+          }
+        }
+      }
+    }
+
+    # Salida a la VPC (Direct VPC egress), para llegar a lo que solo tiene IP
+    # privada, como Cloud SQL. Solo el tráfico a rangos privados entra a la
+    # VPC; el resto sigue saliendo directo a internet como antes.
+    dynamic "vpc_access" {
+      for_each = var.salida_vpc == null ? [] : [var.salida_vpc]
+      content {
+        egress = "PRIVATE_RANGES_ONLY"
+        network_interfaces {
+          network    = vpc_access.value.red
+          subnetwork = vpc_access.value.subred
+        }
+      }
     }
   }
 

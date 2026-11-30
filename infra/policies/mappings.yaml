@@ -68,7 +68,8 @@ controles:
     titulo: Administración remota expuesta a internet
     descripcion: >-
       Ninguna regla de firewall debe permitir SSH (22) ni RDP (3389) desde
-      0.0.0.0/0. El acceso se hace por Identity-Aware Proxy o desde un rango
+      internet: 0.0.0.0/0 o cualquier bloque público de /16 o más amplio (/32
+      en IPv6). El acceso se hace por Identity-Aware Proxy o desde un rango
       corporativo.
     severidad: critica
     politica: rego/co_net_01.rego
@@ -113,7 +114,8 @@ controles:
     titulo: Cloud SQL con dirección IP pública
     descripcion: >-
       Las instancias de base de datos deben ser alcanzables solo por IP privada
-      dentro de la VPC.
+      dentro de la VPC. Se exige ipv4_enabled = false explícito: si no se
+      declara, el proveedor enciende la IP pública.
     severidad: critica
     politica: rego/co_db_01.rego
     pruebas: rego/co_db_01_test.rego
@@ -165,8 +167,8 @@ controles:
     titulo: Etiquetas obligatorias ausentes
     descripcion: >-
       Todo recurso etiquetable debe declarar duenio, ambiente,
-      clasificacion_datos, centro_costos y marco_aplicable. Las claves van sin
-      acentos por la restricción de GCP. Los recursos de red no admiten
+      clasificacion_datos, centro_costos y marco_aplicable, con valor no
+      vacío. Las claves van sin acentos por la restricción de GCP. Los recursos de red no admiten
       etiquetas y quedan fuera del alcance de este control.
     severidad: media
     politica: rego/co_tag_01.rego
@@ -190,7 +192,10 @@ controles:
       Ninguna cuenta debe recibir roles/owner, roles/editor ni roles que
       permitan escalar privilegios a nivel de proyecto, ni un rol
       personalizado con los permisos que los hacen amplios. Tampoco debe
-      reemplazarse la política de IAM completa del proyecto.
+      reemplazarse la política de IAM completa del proyecto, conceder un rol a
+      allUsers o allAuthenticatedUsers en ningún recurso (salvo invocar Cloud
+      Run, decisión 20), ni permitir a un dominio o conjunto federado actuar
+      como una cuenta de servicio.
     severidad: alta
     politica: rego/co_iam_01.rego
     pruebas: rego/co_iam_01_test.rego
@@ -209,8 +214,8 @@ controles:
   - id: CO-VM-01
     titulo: Instancia expuesta o con cuenta por defecto
     descripcion: >-
-      Ninguna instancia debe tener dirección IP pública ni usar la cuenta de
-      servicio por defecto de Compute Engine, que trae rol de editor sobre el
+      Ninguna instancia ni plantilla de instancias debe tener dirección IP
+      pública ni usar la cuenta de servicio por defecto de Compute Engine, que trae rol de editor sobre el
       proyecto entero.
     severidad: alta
     politica: rego/co_vm_01.rego

@@ -141,6 +141,49 @@ test_permite_ssh_desde_red_privada if {
 	count(mensajes_de("CO-NET-01")) == 0 with input as entrada
 }
 
+# Evasiones que la compuerta dejaba pasar (auditoría DEV-41): el umbral era /8
+# y 0.0.0.0/9 son ocho millones de direcciones públicas.
+test_rechaza_ssh_desde_bloque_mas_angosto_que_un_8 if {
+	entrada := regla_net01("0.0.0.0/9", [{"protocol": "tcp", "ports": ["22"]}])
+	count(mensajes_de("CO-NET-01")) == 1 with input as entrada
+}
+
+test_rechaza_ssh_desde_un_16_publico if {
+	entrada := regla_net01("52.10.0.0/16", [{"protocol": "tcp", "ports": ["22"]}])
+	count(mensajes_de("CO-NET-01")) == 1 with input as entrada
+}
+
+test_rechaza_ssh_desde_ipv6_32 if {
+	entrada := regla_net01("2001:db8::/32", [{"protocol": "tcp", "ports": ["22"]}])
+	count(mensajes_de("CO-NET-01")) == 1 with input as entrada
+}
+
+# Más angosto que /16 ya es un rango acotado, como el de IAP (/20).
+test_permite_ssh_desde_un_24_publico if {
+	entrada := regla_net01("203.0.113.0/24", [{"protocol": "tcp", "ports": ["22"]}])
+	count(mensajes_de("CO-NET-01")) == 0 with input as entrada
+}
+
+test_permite_ssh_desde_172_16_privado if {
+	entrada := regla_net01("172.16.0.0/12", [{"protocol": "tcp", "ports": ["22"]}])
+	count(mensajes_de("CO-NET-01")) == 0 with input as entrada
+}
+
+test_permite_ssh_desde_192_168_privado if {
+	entrada := regla_net01("192.168.0.0/16", [{"protocol": "tcp", "ports": ["22"]}])
+	count(mensajes_de("CO-NET-01")) == 0 with input as entrada
+}
+
+test_permite_ssh_desde_cgnat if {
+	entrada := regla_net01("100.64.0.0/10", [{"protocol": "tcp", "ports": ["22"]}])
+	count(mensajes_de("CO-NET-01")) == 0 with input as entrada
+}
+
+test_permite_ssh_desde_ipv6_privado if {
+	entrada := regla_net01("fd00::/8", [{"protocol": "tcp", "ports": ["22"]}])
+	count(mensajes_de("CO-NET-01")) == 0 with input as entrada
+}
+
 # Una regla de salida no expone nada.
 test_permite_salida_al_22 if {
 	entrada := {"resource_changes": [{

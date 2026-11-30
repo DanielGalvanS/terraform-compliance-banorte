@@ -42,6 +42,31 @@ deny contains msg if {
 	)
 }
 
+# Una etiqueta vacía cumple la forma pero no el propósito: duenio = "" no dice
+# de quién es el recurso. Se reporta aparte de las faltantes para que el
+# mensaje diga qué corregir.
+deny contains msg if {
+	some tipo in tipos_etiquetables
+	some recurso in lib.recursos_afectados(input, tipo)
+	etiquetas := etiquetas_de(recurso.change.after)
+
+	vacias := {clave |
+		some clave in etiquetas_obligatorias
+		clave in object.keys(etiquetas)
+		valor_vacio(etiquetas[clave])
+	}
+	count(vacias) > 0
+
+	msg := sprintf(
+		"CO-TAG-01: '%s' declara vacías las etiquetas obligatorias: %s. Asígnales un valor.",
+		[recurso.address, concat(", ", sort(vacias))],
+	)
+}
+
+valor_vacio(valor) if valor == null
+
+valor_vacio(valor) if trim_space(valor) == ""
+
 # Cloud SQL expone sus etiquetas bajo settings.user_labels; el resto usa labels.
 etiquetas_de(despues) := etiquetas if {
 	despues.labels
