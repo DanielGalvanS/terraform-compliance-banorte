@@ -37,9 +37,13 @@ env:
   SERVICIO_API: api-mdc-${{ inputs.ambiente }}
   SERVICIO_WEB: web-mdc-${{ inputs.ambiente }}
   REPOSITORIO: contenedores
-  # La etiqueta es el commit: con etiquetas inmutables, cada imagen del
-  # registro corresponde a un solo commit.
-  ETIQUETA: ${{ github.sha }}
+  # La etiqueta es el commit más la corrida. El frontend lleva compiladas
+  # variables de GitHub (VITE_API_URL, IDP_API_KEY) que pueden cambiar sin un
+  # commit nuevo; con solo el commit y etiquetas inmutables, un despliegue
+  # posterior encontraba la imagen vieja y la reutilizaba. run_id no cambia al
+  # reintentar la misma corrida, así que "Re-run failed jobs" sigue usando la
+  # imagen que construyó.
+  ETIQUETA: ${{ github.sha }}-${{ github.run_id }}
 
 concurrency:
   # El mismo grupo que apply.yml: un apply y un despliegue nunca corren a la
