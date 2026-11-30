@@ -83,11 +83,11 @@ funciona.
 
 ## CP-17 es estructural
 
-El agente todavía no existe, así que no se puede demostrar que *no puede*
-aprobar un pull request bloqueado. Lo que sí está construido es la estructura
-que lo hace imposible:
+El agente existe (`apps/agent`) pero no corre en el pipeline, así que no se ha
+demostrado con sus credenciales reales que *no puede* aprobar un pull request
+bloqueado. Lo que sí está construido es la estructura que lo hace imposible:
 
-- El agente tendrá **identidad propia**, distinta de la de la API, creada por
+- El agente tiene **identidad propia**, distinta de la de la API, creada por
   el módulo `iam` con `roles/viewer`, permiso de escribir sus logs y un rol
   personalizado que solo llama a Gemini (`aiplatform.endpoints.predict`, ver
   la decisión 19). Ninguno de los tres deja crear ni cambiar recursos.
@@ -108,12 +108,12 @@ intentar aprobar un pull request bloqueado.
 
 | Qué | Por qué |
 | --- | --- |
-| `terraform plan` contra GCP | No hay proyecto |
-| Los workflows ejecutándose en GitHub | Las ramas no están subidas |
-| `terraform apply` y la prueba de destruir y recrear | Necesitan infraestructura real |
-| Pruebas de rendimiento | Necesitan las instancias desplegadas |
+| La prueba de destruir y recrear | Destruye el ambiente; se corre al cerrar el reto (ver [despliegue.md](despliegue.md)) |
+| CP-17 con las credenciales reales del agente | El agente no corre en el pipeline |
+
+Ya comprobado contra GCP: `terraform plan` en cada PR, `apply` con aprobación,
+despliegue en Cloud Run, drift programado y las pruebas de rendimiento (29 nov).
 
 Los fixtures están escritos a mano con la estructura que produce
-`terraform show -json`. Cuando exista el proyecto hay que regenerarlos desde un
-plan real y volver a correr la compuerta: si la estructura difiere en algo, es
-ahí donde se verá.
+`terraform show -json`. Falta regenerarlos desde un plan real de `dev` y volver
+a correr la compuerta: si la estructura difiere en algo, es ahí donde se verá.
