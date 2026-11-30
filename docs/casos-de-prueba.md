@@ -18,7 +18,7 @@ Dónde se demuestra cada caso del reto, y con qué se comprueba.
 Todos menos CP-09 se comprueban sin proyecto de GCP:
 
 ```bash
-# Las políticas se prueban a sí mismas: 32 pruebas unitarias.
+# Las políticas se prueban a sí mismas: más de 100 pruebas unitarias.
 conftest verify --policy infra/policies/rego
 
 # CP-08: el plan conforme pasa los ocho controles.
@@ -101,8 +101,8 @@ bloqueado. Lo que sí está construido es la estructura que lo hace imposible:
 - El veredicto lo emite Conftest en el runner, no un servicio al que el agente
   pueda llamar.
 
-Cuando el agente exista, la prueba consiste en darle sus credenciales reales e
-intentar aprobar un pull request bloqueado.
+Cuando el agente corra en el pipeline, la prueba consiste en darle sus
+credenciales reales e intentar aprobar un pull request bloqueado.
 
 ## Lo que no se ha comprobado
 
@@ -117,3 +117,9 @@ despliegue en Cloud Run, drift programado y las pruebas de rendimiento (29 nov).
 Los fixtures están escritos a mano con la estructura que produce
 `terraform show -json`. Falta regenerarlos desde un plan real de `dev` y volver
 a correr la compuerta: si la estructura difiere en algo, es ahí donde se verá.
+
+Ya se vio una vez (30 nov): un bloque `allow` sin puertos llega en el plan real
+como `"ports": []`, no como un campo ausente, y los fixtures lo omitían. Con
+eso CO-NET-01 y CO-NET-02 dejaban pasar `allow { protocol = "tcp" }` desde
+internet. Se encontró generando un plan real con `terraform plan` y pasándolo
+por `policy_check.sh`; la corrección y sus pruebas van en su propio PR.

@@ -44,12 +44,12 @@ sin_puertos(permiso) if lower(permiso.protocol) in protocolos_sin_puertos
 # Abrir ICMP a internet sigue siendo malo, y CO-NET-02 lo rechaza por su cuenta.
 puertos_expuestos(permiso) := puertos if {
 	not sin_puertos(permiso)
-	not permiso.ports
+	lib.puertos_sin_declarar(permiso)
 	puertos := puertos_administracion
 }
 
 puertos_expuestos(permiso) := puertos if {
-	permiso.ports
+	not lib.puertos_sin_declarar(permiso)
 	puertos := {p |
 		some declarado in permiso.ports
 		some p in expandir_rango(declarado)

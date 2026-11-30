@@ -79,3 +79,14 @@ recursos_afectados_por_patron(entrada, patron) := [rc |
 	rc.change.after != null
 	acciones_relevantes(rc.change.actions)
 ]
+
+# Un permiso que no declara puertos abre el protocolo completo. En el plan real
+# eso NO llega como un campo ausente: `terraform show -json` escribe
+# "ports": [] cuando el bloque allow no trae puertos. Preguntar solo
+# `not permiso.ports` dejaba pasar justo ese caso, porque una lista vacía sí
+# está definida. Se cubren las tres formas: ausente, nula y vacía.
+puertos_sin_declarar(permiso) if not permiso.ports
+
+puertos_sin_declarar(permiso) if permiso.ports == null
+
+puertos_sin_declarar(permiso) if count(permiso.ports) == 0

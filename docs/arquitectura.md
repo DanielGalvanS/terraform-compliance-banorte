@@ -77,15 +77,15 @@ y comprueba su huella SHA-256 antes de hacerlo.
 | Componente | Estado |
 | --- | --- |
 | Módulos de Terraform (11) | Listos y aplicados en `dev` |
-| Catálogo de políticas (8 controles) | Listo, 69 pruebas |
+| Catálogo de políticas (8 controles) | Listo, más de 100 pruebas |
 | Pipeline de validación y compuerta | Listo |
 | Despliegue con aprobación humana | Listo |
 | Ambiente `dev` integrado | Desplegado en GCP |
 | Frontend | En Cloud Run. 9 pantallas: acceso más las 8 rutas de `apps/web/src/app/routes/routes.tsx`. Con datos de la API: acceso, hallazgos, excepciones, aprobaciones y evidencia; en visión general, solo hallazgos abiertos y cobertura por marco. Rendimiento muestra los resultados medidos del 29 nov 2026 como datos fijos. Inventario llega de la API pero son recursos de ejemplo, y se marca así. Pipeline y el resto de visión general son de ejemplo. Cada bloque lleva la marca «Datos en vivo» o «Datos de ejemplo». Se quitaron los controles que no hacían nada (buscador, notificaciones, selector de ambiente, centro de ayuda, exportaciones sin acción) y la pantalla del agente, que solo tenía datos de ejemplo |
 | API REST | En Cloud Run con Identity Platform; hallazgos, excepciones, decisiones, evidencia en bucket |
 | Persistencia en PostgreSQL | Hallazgos, excepciones y decisiones en Cloud SQL, por IP privada; la base arranca sin datos de ejemplo (`apps/api/README.md`, «Base de datos») |
-| Historial del pipeline | La API recibe y guarda cada corrida (`/ejecuciones`), con el pipeline identificado por su cuenta de servicio; falta el paso de los workflows que las manda |
-| Agente de IA | Núcleo en `apps/agent`. Corrió en local con Gemini (llave de AI Studio) sobre los planes de ejemplo el 29 nov 2026; no corre en el pipeline porque Vertex pide cuenta de pago |
+| Historial del pipeline | La API recibe y guarda cada corrida (`/ejecuciones`), con el pipeline identificado por su cuenta de servicio. `plan.yml` registra cada corrida y los hallazgos de un bloqueo (`scripts/hallazgos/`); `apply.yml`, `desplegar.yml` y `drift.yml` todavía no |
+| Agente de IA | Núcleo en `apps/agent`. Corrió en local con Gemini (llave de AI Studio) sobre los planes de ejemplo el 29 nov 2026. En `plan.yml` corre cuando la compuerta bloquea y comenta en el PR, con la llave de AI Studio del secret `GOOGLE_API_KEY` (Vertex pide cuenta de pago); sin el secret no corre y la corrida lo avisa. No puede cambiar el veredicto: cuando corre, el job ya falló |
 | PR de remediación del agente | Implementado en la CLI del agente (`--proponer-pr`): plantillas deterministas para CO-NET-01 y CO-TAG-01. Se corre en local; no corre en CI |
 | Reportes exportables | Listo: `GET /api/v1/reportes/cumplimiento` (JSON o CSV) y la descarga en la pantalla de evidencia |
 | Análisis estático con Checkov | En `validate.yml`, sobre el HCL de `infra/`; complementa a la compuerta Rego, no la sustituye |
