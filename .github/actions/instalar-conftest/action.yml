@@ -19,8 +19,15 @@ runs:
 
         tmp="$(mktemp -d)"
         cd "${tmp}"
-        curl --fail --silent --show-error --location --retry 3 -O "${base}/${archivo}"
-        curl --fail --silent --show-error --location --retry 3 -O "${base}/checksums.txt"
+        # --retry-all-errors: sin él, curl solo reintenta los errores que
+        # considera pasajeros (5xx, 429), y GitHub a veces responde códigos
+        # raros (618) que tumbaban el job al primer intento.
+        descargar() {
+          curl --fail --silent --show-error --location \
+            --retry 5 --retry-all-errors --retry-delay 3 -O "$1"
+        }
+        descargar "${base}/${archivo}"
+        descargar "${base}/checksums.txt"
 
         # Comprueba que la descarga coincide con el manifiesto de la release.
         # Protege contra una descarga corrupta o truncada, no contra una release
