@@ -29,7 +29,7 @@ permite_todo(permiso) if lower(permiso.protocol) == "all"
 # Un protocolo sin lista de puertos abre el rango completo.
 permite_todo(permiso) if {
 	lower(permiso.protocol) != "all"
-	not permiso.ports
+	lib.puertos_sin_declarar(permiso)
 }
 
 # Un rango declarado que cubre los 65535 puertos.
