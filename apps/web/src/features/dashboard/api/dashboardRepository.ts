@@ -1,14 +1,10 @@
 import {
-  agentActivity,
-  costSummary,
   findingsTrend,
   frameworkScores,
   kpis,
   posture,
 } from '../data/dashboard.fixture'
 import type {
-  AgentActivity,
-  CostSummary,
   FindingsTrend,
   FrameworkScore,
   Kpi,
@@ -24,6 +20,4 @@ export const dashboardRepository = {
   getKpis: (): Kpi[] => kpis,
   getFrameworkScores: (): FrameworkScore[] => frameworkScores,
   getFindingsTrend: (): FindingsTrend => findingsTrend,
-  getAgentActivity: (): AgentActivity[] => agentActivity,
-  getCostSummary: (): CostSummary => costSummary,
 }

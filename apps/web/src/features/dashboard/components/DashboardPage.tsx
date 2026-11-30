@@ -7,8 +7,6 @@ import {
   KPIS_DE_LA_API,
 } from '../api/resumenAdaptadores'
 import { useResumen } from '../hooks/useResumen'
-import { AgentActivityCard } from './AgentActivityCard'
-import { CostCard } from './CostCard'
 import { FindingsTrendCard } from './FindingsTrendCard'
 import { FrameworkChart } from './FrameworkChart'
 import { KpiGrid } from './KpiGrid'
@@ -38,14 +36,11 @@ export function DashboardPage() {
         title="Visión general"
         description="Postura de cumplimiento y actividad del mini data center en GCP."
         action={
-          <>
-            <Button variant="secondary" icon="download">
-              Exportar resumen
-            </Button>
-            <Button onClick={() => navigate('pipeline')} icon="pipeline">
-              Ver pipeline activo
-            </Button>
-          </>
+          // Sin «Exportar resumen»: no exportaba nada. El reporte exportable
+          // real está en Evidencia y reportes.
+          <Button onClick={() => navigate('pipeline')} icon="pipeline">
+            Ver pipeline activo
+          </Button>
         }
       />
       {carga.estado === 'error' && (
@@ -60,14 +55,6 @@ export function DashboardPage() {
       <div className="dashboard-grid">
         <FrameworkChart scores={cobertura} fuente={enVivo ? 'api' : 'ejemplo'} />
         <FindingsTrendCard trend={dashboardRepository.getFindingsTrend()} />
-        <AgentActivityCard
-          activity={dashboardRepository.getAgentActivity()}
-          onSeeAll={() => navigate('agent')}
-        />
-        <CostCard
-          cost={dashboardRepository.getCostSummary()}
-          onSeeBreakdown={() => navigate('inventory')}
-        />
       </div>
     </>
   )

@@ -25,15 +25,7 @@ export function InventoryPage() {
       eyebrow="GCP · INVENTARIO"
       title="Inventario del mini data center"
       description="Recursos gestionados por Terraform y su postura de cumplimiento."
-      action={
-        <>
-          {carga.estado === 'listo' && <FuenteDeDatos fuente={carga.fuente} />}
-          <Button variant="secondary" icon="download">
-            Exportar inventario
-          </Button>
-          <Button icon="cloud">Sincronizar GCP</Button>
-        </>
-      }
+      action={carga.estado === 'listo' ? <FuenteDeDatos fuente={carga.fuente} /> : undefined}
     />
   )
 
