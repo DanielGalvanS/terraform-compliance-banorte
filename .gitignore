@@ -35,3 +35,7 @@ infra/modules/**/.terraform.lock.hcl
 
 # Salida de la compuerta de políticas: se genera en cada ejecución del pipeline.
 veredicto.json
+
+# Reportes locales de scripts/conectividad/probar.sh; los resultados que
+# cuentan se copian a docs/conectividad.md.
+resultados-conectividad/
