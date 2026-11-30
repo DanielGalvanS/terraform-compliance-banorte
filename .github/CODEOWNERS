@@ -15,3 +15,5 @@
 /apps/api/                @Danielvzq @Fer2545
 /apps/web/                @Fer2545 @Danielvzq
 /docs/                    @NanoCaballero @Danielvzq @DanielGalvanS
+# El aviso a Slack corre con el secreto del webhook: lo revisan los dueños del pipeline.
+/scripts/notificar/        @DanielGalvanS @Fer2545

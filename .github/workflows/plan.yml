@@ -284,6 +284,30 @@ jobs:
               body: partes.join('\n'),
             })
 
+      # Aviso en #cmp-hallazgos cuando el PR no pasa (DEV-49, RF-06). Avisar
+      # nunca cambia el resultado: sin el secreto se omite y si Slack falla
+      # solo deja una advertencia. Se avisa del veredicto que no fue conforme
+      # (el del PR o el de la base); si no hay ninguno, la evaluación falló.
+      - name: Avisar en Slack
+        if: always() && steps.compuerta.conclusion == 'failure'
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_HALLAZGOS }}
+          PR_NUMERO: ${{ github.event.pull_request.number }}
+          PR_TITULO: ${{ github.event.pull_request.title }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          CORRIDA_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          archivo=""
+          for v in veredicto.json veredicto_base.json; do
+            if [ -f "${v}" ] && ! grep -q '"resultado": *"conforme"' "${v}"; then archivo="${v}"; break; fi
+          done
+          if [ -z "${archivo}" ]; then
+            archivo="${RUNNER_TEMP}/veredicto_error.json"
+            echo '{"resultado":"error","motivo":"No se pudo evaluar el plan; se bloquea por regla segura.","violaciones":[]}' > "${archivo}"
+          fi
+          python3 scripts/notificar/avisar_slack.py veredicto "${archivo}"
+
       # Solo el veredicto y el resumen sin valores. Nunca plan.json ni
       # plan.bin: el repositorio es público y cualquiera descarga artefactos.
       - name: Publicar evidencia

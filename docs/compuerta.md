@@ -495,3 +495,27 @@ pone. Lo hace `DanielGalvanS` en **Settings**.
 - [ ] **Environments → `dev`:** *Deployment branches* limitado a `main`, para
       que `apply.yml` no se pueda lanzar desde una rama con políticas
       relajadas.
+
+## Avisos en Slack
+
+Los workflows avisan en el Slack del equipo (DEV-49, RF-06 del reto). Solo
+notifican: la decisión sigue en la compuerta y la aprobación del apply sigue en
+el environment de GitHub.
+
+| Evento | Canal | Secreto de GitHub |
+| --- | --- | --- |
+| Un PR queda bloqueado o con veredicto `error` | `#cmp-hallazgos` | `SLACK_WEBHOOK_HALLAZGOS` |
+| El drift encuentra diferencias o no puede revisar | `#cmp-drift` | `SLACK_WEBHOOK_DRIFT` |
+
+- Lo envía `scripts/notificar/avisar_slack.py`, solo con la biblioteca estándar
+  y con pruebas en `test_avisar_slack.py`.
+- Sin el secreto se omite. Si Slack falla queda una advertencia en la corrida;
+  el resultado no cambia.
+- El título del PR lo escribe cualquiera: se escapa para que no pueda mencionar
+  a `@channel` ni meter enlaces.
+- El webhook es un secreto: nunca se imprime. Lo guarda el dueño del repo:
+
+```bash
+gh secret set SLACK_WEBHOOK_HALLAZGOS -R <dueño>/<repo>   # pega la URL de #cmp-hallazgos
+gh secret set SLACK_WEBHOOK_DRIFT -R <dueño>/<repo>       # pega la URL de #cmp-drift
+```

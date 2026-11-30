@@ -189,6 +189,20 @@ jobs:
           if-no-files-found: ignore
           retention-days: 90
 
+      # Aviso en #cmp-drift (DEV-49). Sin resultado también se avisa: el plan
+      # falló y no se sabe si hay drift. Avisar nunca cambia el resultado.
+      - name: Avisar en Slack
+        if: always() && steps.reporte.outputs.resultado != 'sin_drift'
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_DRIFT }}
+          CORRIDA_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -uo pipefail
+          if [ ! -f drift-reporte.json ]; then
+            printf '{"resultado":"error","ambiente":"%s"}' "${AMBIENTE}" > drift-reporte.json
+          fi
+          python3 scripts/notificar/avisar_slack.py drift drift-reporte.json
+
       # Al final, para que el reporte y la evidencia se publiquen siempre. Una
       # corrida fallida es la alerta: GitHub la marca en rojo y avisa por
       # correo.
