@@ -42,8 +42,9 @@ veredicto.json + plan.json ─► violaciones + plan sanitizado ─► agente AD
 | `agente/violaciones.py` | Veredicto → violaciones con id (`V01`…) y dirección del recurso. |
 | `agente/catalogo.py` | Lee `infra/policies/mappings.yaml`, la misma fuente que la compuerta y la API. |
 | `agente/ejecutar.py` | Corre el agente, reintenta una vez e impone los invariantes. |
-| `agente/acciones.py` | Lo que el agente no puede hacer por sí mismo. Hoy solo genera el comentario del PR. |
 | `agente/remediacion.py` | PR de remediación con plantillas fijas por control (`--proponer-pr`). |
+| `agente/acciones.py` | Lo que el agente no puede hacer por sí mismo: el comentario del PR y el registro en la API. |
+| `agente/jira.py` | Escala a Jira las violaciones sin remediación segura (RF-07). |
 | `agente/cli.py` | `python -m agente analizar …` |
 
 ## Correrlo en local
@@ -168,6 +169,61 @@ misma compuerta».
 Los planes de ejemplo de `infra/policies/fixtures/` usan direcciones que no
 existen en `infra/` (`google_compute_firewall.allow_ssh`…), así que con ellos
 todo sale omitido con «no se encontró resource … en infra/».
+### Escalamiento a Jira
+
+Cuando una clasificación queda con `accion_sugerida: escalar_jira` (no hay una
+remediación segura que proponer en un PR; los secretos expuestos y los permisos
+amplios siempre caen aquí), `--escalar-jira` abre un ticket en Jira Cloud. Lo
+hace el código después de validar la decisión, no el modelo: el agente sigue
+sin herramientas que escriban.
+
+1. Crea un token de API en
+   [id.atlassian.com › Seguridad › Tokens de API](https://id.atlassian.com/manage-profile/security/api-tokens).
+   Mejor con una cuenta de servicio que solo pueda crear y comentar en el proyecto.
+2. Exporta las variables **en tu terminal o como secretos del pipeline, nunca en el repo**:
+
+| Variable | Para qué | Por defecto |
+|---|---|---|
+| `JIRA_URL` | Sitio de Jira Cloud, por ejemplo `https://equipo.atlassian.net` | — |
+| `JIRA_EMAIL` | Correo de la cuenta dueña del token | — |
+| `JIRA_TOKEN` | Token de API. Solo viaja en la cabecera Basic; nunca se imprime | — |
+| `JIRA_PROYECTO` | Clave del proyecto, por ejemplo `CO` | — |
+| `JIRA_TIPO` | Tipo de ticket | `Task` |
+| `JIRA_PRIORIDAD` | `1` pone la prioridad según la severidad (Crítica→Highest, Alta→High, Media→Medium, Baja→Low). Apagado por defecto porque muchos esquemas de proyecto no tienen el campo en la pantalla y Jira responde 400 | apagado |
+| `PR_URL` | Enlace al PR que se agrega a la descripción, si lo hay | — |
+
+```bash
+# Ver qué se crearía, sin tocar Jira (el agente sí necesita GOOGLE_API_KEY, como arriba)
+.venv/bin/python -m agente analizar \
+  --veredicto tests/datos/veredicto_violaciones.json \
+  --plan ../../infra/policies/fixtures/plan_violaciones.json \
+  --simular-jira
+
+# De verdad
+export JIRA_URL=https://<sitio>.atlassian.net JIRA_EMAIL=<correo> JIRA_PROYECTO=<clave>
+read -rs JIRA_TOKEN && export JIRA_TOKEN   # no queda en el historial
+.venv/bin/python -m agente analizar \
+  --veredicto tests/datos/veredicto_violaciones.json \
+  --plan ../../infra/policies/fixtures/plan_violaciones.json \
+  --escalar-jira
+```
+
+Cada ticket lleva el control, sus marcos, la severidad, el recurso, el
+ambiente, el origen (Plan o Drift), el commit, la explicación, el riesgo y la
+remediación sugerida, con las etiquetas `compliance-ops`, `hallazgo-<hash>` y
+el control en minúsculas (`co-sec-01`).
+
+- **No duplica.** `<hash>` son los primeros 12 hex de
+  `sha256(control|recurso|ambiente)`. Antes de crear, busca
+  `labels = "hallazgo-<hash>" AND statusCategory != Done`; si hay un ticket
+  abierto, le agrega un comentario. Si ya se cerró, el siguiente hallazgo abre
+  uno nuevo.
+- **Nunca bloquea.** Sin las cuatro variables obligatorias se omite y lo dice;
+  un error de red o de Jira (400, 401…) queda en el resumen por ticket. Ninguno
+  cambia el código de salida: eso lo decide la compuerta.
+- Una decisión `error_agente` no escala nada.
+- No corre en CI todavía: el pipeline no ejecuta el agente (Vertex pide cuenta
+  de pago).
 
 ## Si Gemini falla
 
@@ -246,6 +302,5 @@ demuestra nada sobre los permisos de `app-agente`.
 ## Siguiente
 
 - Agregar el paso del agente en `plan.yml`.
-- Escalar a Jira (DEV-51).
 - Desplegar en Cloud Run para el drift.
 - Correr `--proponer-pr` desde el pipeline, con un token que solo pueda crear ramas `remediacion/*` y PRs (DEV-50).

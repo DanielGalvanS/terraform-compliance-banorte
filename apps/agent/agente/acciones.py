@@ -1,8 +1,9 @@
 """Efectos deterministas a partir de una decisión ya validada.
 
 Aquí vive todo lo que el agente NO puede hacer por sí mismo: presentar la
-decisión (comentario del PR) y registrarla en la API. Jira y los PR de
-remediación se agregan en las fases siguientes.
+decisión (comentario del PR), registrarla en la API y escalar a Jira lo que
+no tiene una remediación segura (``jira.py``). Los PR de remediación se
+agregan en la fase siguiente.
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import httpx
 
 from . import herramientas
 from .esquemas import Decision
+from .jira import ResumenJira, escalar_jira  # noqa: F401 — efecto determinista, como los de aquí
 
 _ACCIONES = {"proponer_pr": "Proponer PR", "escalar_jira": "Escalar a Jira", "ninguna": "Ninguna"}
 
