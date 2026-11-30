@@ -1,4 +1,4 @@
-import { Card, CardHeader, Icon, LinkButton } from '@/shared/ui'
+import { Card, CardHeader, FuenteDeDatos, Icon, LinkButton } from '@/shared/ui'
 import type { AgentActivity } from '../model'
 
 type AgentActivityCardProps = {
@@ -12,7 +12,12 @@ export function AgentActivityCard({ activity, onSeeAll }: AgentActivityCardProps
       <CardHeader
         title="Actividad reciente del agente"
         subtitle="Decisiones y acciones autónomas"
-        aside={<LinkButton onClick={onSeeAll}>Ver todo</LinkButton>}
+        aside={
+          <span className="card-aside">
+            <FuenteDeDatos fuente="ejemplo" />
+            <LinkButton onClick={onSeeAll}>Ver todo</LinkButton>
+          </span>
+        }
       />
       <div className="activity-list">
         {activity.map((item) => (

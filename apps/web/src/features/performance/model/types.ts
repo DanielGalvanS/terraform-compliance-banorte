@@ -1,40 +1,25 @@
-export type TestOption = {
-  id: string
-  label: string
-}
-
-export type PerformanceMetric = {
+export type MetricaMedida = {
   name: string
+  /** La media de las corridas, con su unidad; «—» si no se midió. */
   value: string
+  /** Cada corrida tal como la dio `resumir.py`. Vacío si no se midió. */
+  runs: string[]
   targetLabel: string
-  /** How close the result sits to its target, 0–100. */
+  /** null: todavía sin medir. */
+  cumple: boolean | null
+  /** Qué tan cerca queda la media del objetivo, 0–100. */
   achievedPercent: number
 }
 
-export type MetricComparison = {
-  name: string
-  currentPercent: number
-  previousPercent: number
+export type Condicion = {
+  label: string
+  value: string
 }
 
-export type TestRun = {
-  id: string
-  contextLabel: string
-  metrics: PerformanceMetric[]
-  comparisons: MetricComparison[]
-}
-
-export type TestRunConfig = {
-  environments: string[]
-  durations: string[]
-  tests: TestOption[]
-  estimatedCostLabel: string
-}
-
-export type DestroyTarget = {
-  environmentName: string
-  resourceCount: number
-  accumulatedCostLabel: string
-  /** Word the operator must type to unlock the destructive action. */
-  confirmationWord: string
+/** Una ejecución real de las pruebas, copiada de docs/rendimiento.md. */
+export type ResultadosMedidos = {
+  fecha: string
+  contexto: string
+  metricas: MetricaMedida[]
+  condiciones: Condicion[]
 }

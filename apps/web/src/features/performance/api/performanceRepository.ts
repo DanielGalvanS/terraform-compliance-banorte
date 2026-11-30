@@ -1,8 +1,6 @@
-import { destroyTarget, latestRun, runConfig } from '../data/performance.fixture'
-import type { DestroyTarget, TestRun, TestRunConfig } from '../model'
+import { resultadosMedidos } from '../data/resultados'
+import type { ResultadosMedidos } from '../model'
 
 export const performanceRepository = {
-  getRunConfig: (): TestRunConfig => runConfig,
-  getLatestRun: (): TestRun => latestRun,
-  getDestroyTarget: (): DestroyTarget => destroyTarget,
+  getResultadosMedidos: (): ResultadosMedidos => resultadosMedidos,
 }

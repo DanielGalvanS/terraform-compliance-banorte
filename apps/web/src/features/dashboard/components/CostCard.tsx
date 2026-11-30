@@ -1,4 +1,4 @@
-import { Button, Card, CardHeader, Icon } from '@/shared/ui'
+import { Button, Card, CardHeader, FuenteDeDatos, Icon } from '@/shared/ui'
 import type { CostSummary } from '../model'
 
 type CostCardProps = {
@@ -9,7 +9,8 @@ type CostCardProps = {
 export function CostCard({ cost, onSeeBreakdown }: CostCardProps) {
   return (
     <Card className="cost-card">
-      <CardHeader title="Costo estimado" subtitle={cost.scope} aside={<Icon name="cloud" />} />
+      <CardHeader title="Costo estimado" subtitle={cost.scope} aside={<FuenteDeDatos fuente="ejemplo" />}
+      />
       <div className="cost-value">
         <strong>{cost.spentLabel}</strong>
         <span>{cost.budgetLabel}</span>
