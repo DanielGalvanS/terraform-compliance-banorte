@@ -6,6 +6,10 @@ type ApprovalCardProps = {
   request: ApprovalRequest
   comment: string
   decision?: Decision
+  /** El rol tiene permiso de decidir. */
+  canDecide: boolean
+  busy?: boolean
+  error?: string
   onCommentChange: (comment: string) => void
   onDecide: (decision: Decision) => void
 }
@@ -14,11 +18,14 @@ export function ApprovalCard({
   request,
   comment,
   decision,
+  canDecide,
+  busy = false,
+  error,
   onCommentChange,
   onDecide,
 }: ApprovalCardProps) {
   // A decision is only valid with a written rationale; it is part of the record.
-  const canDecide = comment.trim().length > 0
+  const listo = comment.trim().length > 0 && !busy
 
   return (
     <Card className="approval-card">
@@ -26,7 +33,7 @@ export function ApprovalCard({
         <Badge tone={severityTone(request.severity)}>{request.severity}</Badge>
         <span className="env-prod">{request.environment.toUpperCase()}</span>
         <small>SOLICITUD</small>
-        <code>APR-{request.id}</code>
+        <code>{request.folio}</code>
       </div>
       <div className="approval-content">
         <div className="approval-title">
@@ -38,11 +45,11 @@ export function ApprovalCard({
         </div>
         <div className="approval-info">
           <div>
-            <small>RIESGO DEL CAMBIO</small>
+            <small>{request.riskLabel}</small>
             <p>{request.risk}</p>
           </div>
           <div>
-            <small>JUSTIFICACIÓN DEL AGENTE</small>
+            <small>{request.rationaleLabel}</small>
             <p>{request.rationale}</p>
           </div>
         </div>
@@ -51,8 +58,14 @@ export function ApprovalCard({
             <Icon name={decision === 'Aprobada' ? 'check' : 'close'} />
             <div>
               <strong>Solicitud {decision.toLowerCase()}</strong>
-              <p>Decisión registrada con comentario y firma digital.</p>
+              <p>Decisión guardada con su comentario (solo en esta sesión de ejemplo).</p>
             </div>
+          </div>
+        ) : !canDecide ? (
+          <div className="approval-actions">
+            <small>
+              Solicitada {request.requestedAgoLabel} · {request.expiresInLabel}
+            </small>
           </div>
         ) : (
           <>
@@ -64,18 +77,23 @@ export function ApprovalCard({
                 onChange={(event) => onCommentChange(event.target.value)}
               />
             </label>
+            {error && (
+              <p className="field-error" role="alert">
+                {error}
+              </p>
+            )}
             <div className="approval-actions">
               <small>
                 Solicitada {request.requestedAgoLabel} · {request.expiresInLabel}
               </small>
               <Button
                 variant="danger"
-                disabled={!canDecide}
+                disabled={!listo}
                 onClick={() => onDecide('Rechazada')}
               >
                 Rechazar
               </Button>
-              <Button disabled={!canDecide} onClick={() => onDecide('Aprobada')} icon="check">
+              <Button disabled={!listo} onClick={() => onDecide('Aprobada')} icon="check">
                 Aprobar cambio
               </Button>
             </div>

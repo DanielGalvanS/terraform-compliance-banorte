@@ -1,3 +1,5 @@
+import type { Environment } from '@/shared/model'
+
 export type EvidenceEntry = {
   id: string
   description: string
@@ -16,12 +18,11 @@ export type EvidenceCoverage = {
 
 export type ReportOptions = {
   frameworks: string[]
-  environments: string[]
-  periods: string[]
+  environments: Environment[]
 }
 
 export type ExportFormat = {
-  id: string
+  id: 'csv' | 'json'
   title: string
   description: string
 }

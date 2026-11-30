@@ -32,3 +32,28 @@ test_permite_puerto_acotado_desde_la_subred if {
 	entrada := regla_net02("10.10.1.0/24", [{"protocol": "tcp", "ports": ["443"]}])
 	count(mensajes_de("CO-NET-02")) == 0 with input as entrada
 }
+
+# Las mismas evasiones que en CO-NET-01: sin direction y con las mitades.
+test_rechaza_todo_sin_direction if {
+	entrada := {"resource_changes": [{
+		"address": "google_compute_firewall.sin_direction",
+		"type": "google_compute_firewall",
+		"change": {
+			"actions": ["create"],
+			"after": {"source_ranges": ["0.0.0.0/0"], "allow": [{"protocol": "all"}]},
+		},
+	}]}
+	count(mensajes_de("CO-NET-02")) == 1 with input as entrada
+}
+
+test_rechaza_todo_desde_mitad_de_internet if {
+	entrada := {"resource_changes": [{
+		"address": "google_compute_firewall.mitad",
+		"type": "google_compute_firewall",
+		"change": {
+			"actions": ["create"],
+			"after": {"direction": "INGRESS", "source_ranges": ["128.0.0.0/1"], "allow": [{"protocol": "all"}]},
+		},
+	}]}
+	count(mensajes_de("CO-NET-02")) == 1 with input as entrada
+}

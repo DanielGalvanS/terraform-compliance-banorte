@@ -13,9 +13,9 @@ resource "google_cloud_run_v2_service" "este" {
     service_account = var.cuenta_servicio
 
     scaling {
-      # Cero instancias cuando nadie lo usa: sin tráfico, no cobra CPU ni
-      # memoria.
-      min_instance_count = 0
+      # Por defecto cero instancias cuando nadie lo usa: sin tráfico, no cobra
+      # CPU ni memoria.
+      min_instance_count = var.min_instancias
       max_instance_count = var.max_instancias
     }
 
