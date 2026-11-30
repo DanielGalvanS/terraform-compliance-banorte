@@ -1,6 +1,6 @@
 import { SEVERITIES, type Severity } from '@/shared/model'
 import { filterOptions, unique } from '@/shared/lib'
-import { findings, findingsSummary } from '../data/findings.fixture'
+import { findings } from '../data/findings.fixture'
 import type { Finding, FindingsSummary } from '../model'
 
 /**
@@ -24,7 +24,21 @@ export const defaultFindingFilters: FindingFilters = { ...ANY }
 
 export const findingsRepository = {
   getFindings: (): Finding[] => findings,
-  getSummary: (): FindingsSummary => findingsSummary,
+  /**
+   * Cuenta sobre los mismos hallazgos que muestra la tabla. Antes salía de un
+   * resumen de ejemplo fijo, y con la API la tabla y el resumen no cuadraban
+   * (4 críticos en la tabla, «15 hallazgos» arriba).
+   */
+  getSummary(rows: Finding[] = findings): FindingsSummary {
+    const abiertos = rows.filter((f) => f.state === 'Abierto' || f.state === 'En remediación').length
+    return {
+      counts: (SEVERITIES as Severity[]).map((severity) => ({
+        severity,
+        count: rows.filter((f) => f.severity === severity).length,
+      })),
+      totalLabel: `${rows.length} hallazgos · ${abiertos} abiertos`,
+    }
+  },
 
   /** Options come from the data itself, so a filter can never show a dead end. */
   getFilterOptions(rows: Finding[] = findings): Record<FindingFilterKey, string[]> {

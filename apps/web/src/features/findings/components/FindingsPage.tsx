@@ -64,7 +64,7 @@ export function FindingsPage() {
         onChange={set}
         onClear={reset}
       />
-      <SeverityStats summary={findingsRepository.getSummary()} />
+      <SeverityStats summary={findingsRepository.getSummary(carga.hallazgos)} />
       <DataTable
         className="findings-table"
         columns={findingColumns}

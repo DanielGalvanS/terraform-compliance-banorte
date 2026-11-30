@@ -242,6 +242,16 @@ además avisa en Slack y lanza `drift.yml`.
    cuenta `app-eventos` y los secretos vacíos. Desde aquí los cambios a mano
    ya llegan a la API como hallazgos.
 
+   Si falla con *«pubsub.topics.getIamPolicy»* (403), a `ci-apply` le falta
+   `roles/pubsub.admin`: el bootstrap ya lo da, pero en un proyecto creado
+   antes hay que darlo una vez y volver a aplicar:
+
+   ```bash
+   gcloud projects add-iam-policy-binding TU-PROYECTO \
+     --member="serviceAccount:ci-apply@TU-PROYECTO.iam.gserviceaccount.com" \
+     --role="roles/pubsub.admin" --condition=None
+   ```
+
    Si falla con *«service-NUMERO@gcp-sa-pubsub… does not exist»*, falta el
    agente de Pub/Sub. Lo crea el bootstrap; en un proyecto ya existente, una
    vez:
