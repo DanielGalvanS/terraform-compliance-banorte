@@ -9,13 +9,13 @@ type EnvironmentContextValue = {
 const EnvironmentContext = createContext<EnvironmentContextValue | null>(null)
 
 /**
- * The environment selected in the top bar. It is app-wide state because
- * several features default to it (new exceptions, pipeline scope), so it
- * cannot live inside any single page.
+ * Ambiente por defecto de los formularios (por ejemplo, una excepción nueva).
+ * Ya no hay selector en la barra superior: solo existe dev, y el selector no
+ * filtraba ninguna pantalla. Si vuelven QA y Prod, aquí vuelve el selector.
  */
 export function EnvironmentProvider({
   children,
-  initial = 'Prod',
+  initial = 'Dev',
 }: {
   children: ReactNode
   initial?: Environment

@@ -1,6 +1,4 @@
 import type {
-  AgentActivity,
-  CostSummary,
   FindingsTrend,
   FrameworkScore,
   Kpi,
@@ -49,13 +47,6 @@ export const kpis: Kpi[] = [
     footnote: [{ text: 'Objetivo: ' }, { text: '< 8 h', emphasis: true }],
   },
   {
-    id: 'false-positives',
-    label: 'Falsos positivos IA',
-    icon: 'agent',
-    value: '7%',
-    footnote: [{ text: '−1,4%', emphasis: true }, { text: ' este mes' }],
-  },
-  {
     id: 'unmanaged',
     label: 'Fuera de Terraform',
     icon: 'inventory',
@@ -76,43 +67,4 @@ export const findingsTrend: FindingsTrend = {
   labels: { 0: '1 Jun', 7: '15 Jun', 13: 'Hoy' },
   openToday: 12,
   changeLabel: '−33%',
-}
-
-export const agentActivity: AgentActivity[] = [
-  {
-    id: 'drift-fw-allow-ssh',
-    icon: 'findings',
-    tone: 'critical',
-    text: 'Detectó drift en firewall fw-allow-ssh',
-    meta: 'CIS GCP 3.6 · hace 8 min',
-  },
-  {
-    id: 'pr-142',
-    icon: 'branch',
-    tone: 'info',
-    text: 'Propuso PR #142 para cifrado CMEK',
-    meta: 'cloud-sql · hace 21 min',
-  },
-  {
-    id: 'pr-139-verified',
-    icon: 'check',
-    tone: 'success',
-    text: 'Verificó despliegue PR #139',
-    meta: '12 controles conformes · hace 46 min',
-  },
-  {
-    id: 'approval-requested',
-    icon: 'shield',
-    tone: 'warning',
-    text: 'Solicitó aprobación humana',
-    meta: 'Producción · hace 1 h',
-  },
-]
-
-export const costSummary: CostSummary = {
-  scope: 'Ambiente Prod · Junio',
-  spentLabel: 'MXN 186,420',
-  budgetLabel: 'de MXN 220,000',
-  usedPercent: 84.7,
-  projectionLabel: 'Proyección al cierre: MXN 227,800',
 }

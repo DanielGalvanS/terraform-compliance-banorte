@@ -35,9 +35,6 @@ export function Sidebar() {
         ))}
       </nav>
       <div className="sidebar-bottom">
-        <button className="help-link" type="button">
-          <span>?</span>Centro de ayuda
-        </button>
         <div className="version">{APP_VERSION}</div>
       </div>
     </aside>

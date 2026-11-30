@@ -20,14 +20,9 @@ export function FindingsPage() {
       eyebrow="RIESGO · CUMPLIMIENTO"
       title="Hallazgos y drift"
       description="Incumplimientos detectados en planes, eventos y estado real de GCP."
-      action={
-        <>
-          {carga.estado === 'listo' && <FuenteDeDatos fuente={carga.fuente} />}
-          <Button variant="secondary" icon="download">
-            Exportar CSV
-          </Button>
-        </>
-      }
+      // Sin «Exportar CSV»: no exportaba nada. El CSV real es el reporte de
+      // cumplimiento de Evidencia y reportes, que incluye los hallazgos.
+      action={carga.estado === 'listo' ? <FuenteDeDatos fuente={carga.fuente} /> : undefined}
     />
   )
 
