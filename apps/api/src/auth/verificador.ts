@@ -1,5 +1,11 @@
-import { createRemoteJWKSet, jwtVerify, SignJWT, type JWTPayload } from 'jose'
-import { Identidad } from '../model/esquemas.ts'
+import {
+  createRemoteJWKSet,
+  jwtVerify,
+  SignJWT,
+  type JWTPayload,
+  type JWTVerifyGetKey,
+} from 'jose'
+import { Identidad, type Rol } from '../model/esquemas.ts'
 
 /**
  * Convierte un token en una identidad, o en null si no es válido.
@@ -98,6 +104,86 @@ export function verificadorJwks(opciones: {
       } catch {
         return null
       }
+    },
+  }
+}
+
+/** Quien emite los ID tokens de cuentas de servicio de Google, y sus llaves. */
+export const EMISORES_GOOGLE = ['https://accounts.google.com', 'accounts.google.com']
+export const JWKS_GOOGLE = 'https://www.googleapis.com/oauth2/v3/certs'
+
+/**
+ * Los únicos roles que puede tener una cuenta de servicio. Una máquina nunca
+ * decide excepciones ni cambia estados: eso queda para personas.
+ */
+export const ROLES_DE_SERVICIO = ['Pipeline', 'Agente'] as const satisfies readonly Rol[]
+
+/**
+ * Lee AUTH_SERVICIOS: `correo=Rol,correo=Rol`. Lanza si el formato o un rol
+ * no son válidos, para que la API no arranque con una lista mal escrita.
+ */
+export function leerServicios(texto: string): Map<string, Rol> {
+  const cuentas = new Map<string, Rol>()
+  for (const parte of texto.split(',').map((p) => p.trim()).filter(Boolean)) {
+    const [correo, rol] = parte.split('=').map((p) => p.trim())
+    if (correo === undefined || !correo.endsWith('.gserviceaccount.com') || rol === undefined) {
+      throw new Error(`«${parte}» no es correo-de-cuenta-de-servicio=Rol`)
+    }
+    if (!(ROLES_DE_SERVICIO as readonly string[]).includes(rol)) {
+      throw new Error(`${correo}: una cuenta de servicio solo puede ser ${ROLES_DE_SERVICIO.join(' o ')}`)
+    }
+    cuentas.set(correo, rol as Rol)
+  }
+  return cuentas
+}
+
+/**
+ * ID tokens de Google para cuentas de servicio: lo que obtiene el pipeline
+ * desde GitHub Actions con Workload Identity Federation, sin llaves ni
+ * contraseñas, y que vence en una hora.
+ *
+ * Solo autoriza a las cuentas de la lista, con el rol que la lista dice; el
+ * token no puede pedir otro. La audiencia es propia de esta API: un token
+ * emitido para otro servicio no sirve aquí.
+ */
+export function verificadorServicios(opciones: {
+  cuentas: Map<string, Rol>
+  audiencia: string
+  llaves?: JWTVerifyGetKey
+}): Verificador {
+  const llaves = opciones.llaves ?? createRemoteJWKSet(new URL(JWKS_GOOGLE))
+  return {
+    async verificar(token) {
+      try {
+        const { payload } = await jwtVerify(token, llaves, {
+          algorithms: ['RS256'],
+          issuer: EMISORES_GOOGLE,
+          audience: opciones.audiencia,
+        })
+        const email = payload['email']
+        if (typeof email !== 'string' || payload['email_verified'] !== true) return null
+        const rol = opciones.cuentas.get(email)
+        if (rol === undefined || payload.sub === undefined) return null
+        return { sujeto: payload.sub, nombre: email, rol, email }
+      } catch {
+        return null
+      }
+    },
+  }
+}
+
+/**
+ * Prueba varios verificadores en orden y se queda con el primero que acepta.
+ * Cada uno exige su propio emisor, así que un token solo puede valer en uno.
+ */
+export function verificadorCompuesto(verificadores: Verificador[]): Verificador {
+  return {
+    async verificar(token) {
+      for (const v of verificadores) {
+        const identidad = await v.verificar(token)
+        if (identidad !== null) return identidad
+      }
+      return null
     },
   }
 }

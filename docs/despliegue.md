@@ -193,6 +193,32 @@ frontend, con la sesión iniciada, herramientas del navegador → Red → cualqu
 petición a la API → cabecera `Authorization`, sin `Bearer `. Vence en una hora
 y no se guarda en ningún archivo. Correrlo dos veces no duplica hallazgos.
 
+### Historial del pipeline
+
+La API guarda cada corrida del pipeline (plan con su veredicto, apply con
+quién lo aprobó, despliegue y drift) en la tabla `ejecuciones`, con
+`POST /api/v1/ejecuciones`. Es lo que un auditor consulta sin ir a GitHub.
+
+El pipeline se identifica con un ID token de Google de `ci-plan` o `ci-apply`
+(`AUTH_SERVICIOS` en Terraform). En un proyecto donde el bootstrap ya corrió,
+falta un permiso por cuenta. Lo da alguien con administración de IAM, una vez:
+
+```bash
+NUMERO=$(gcloud projects describe TU-PROYECTO --format='value(projectNumber)')
+BASE="principalSet://iam.googleapis.com/projects/${NUMERO}/locations/global/workloadIdentityPools/github"
+gcloud iam service-accounts add-iam-policy-binding ci-plan@TU-PROYECTO.iam.gserviceaccount.com \
+  --role=roles/iam.serviceAccountOpenIdTokenCreator --member="${BASE}/attribute.repository/DUENIO/REPO"
+gcloud iam service-accounts add-iam-policy-binding ci-apply@TU-PROYECTO.iam.gserviceaccount.com \
+  --role=roles/iam.serviceAccountOpenIdTokenCreator --member="${BASE}/attribute.environment/dev"
+```
+
+Son los mismos miembros que ya pueden usar cada cuenta. El permiso solo deja
+pedir un token que identifica a la cuenta; no da acceso nuevo en GCP.
+
+**Pendiente:** el paso de los workflows que manda cada corrida. Toca
+`plan.yml`, `drift.yml`, `apply.yml` y `desplegar.yml`, y se agrega después de
+los avisos a Slack para no editar los mismos archivos a la vez.
+
 **Cambiar la contraseña:** `scripts/base/preparar_base_api.sh --rotar` y luego
 **Desplegar aplicaciones**, para que la API tome la versión nueva. Entre los
 dos pasos, las conexiones nuevas de la revisión vieja fallan.

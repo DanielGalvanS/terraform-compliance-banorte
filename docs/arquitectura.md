@@ -84,6 +84,7 @@ y comprueba su huella SHA-256 antes de hacerlo.
 | Frontend | En Cloud Run. 10 pantallas: acceso más las 9 rutas de `apps/web/src/app/routes/routes.tsx`. 7 llaman a la API: acceso (`/sesion` o `/yo`), hallazgos, excepciones, aprobaciones, inventario, evidencia y visión general (esta solo en la tarjeta de hallazgos abiertos y la cobertura por marco; el resto de sus tarjetas son de ejemplo). Agente, pipeline y rendimiento leen solo fixtures; rendimiento muestra los resultados medidos del 29 nov 2026 como datos fijos. Cada bloque que no viene de la API lleva la marca «Datos de ejemplo» |
 | API REST | En Cloud Run con Identity Platform; hallazgos, excepciones, decisiones, evidencia en bucket |
 | Persistencia en PostgreSQL | Hallazgos, excepciones y decisiones en Cloud SQL, por IP privada; la base arranca sin datos de ejemplo (`apps/api/README.md`, «Base de datos») |
+| Historial del pipeline | La API recibe y guarda cada corrida (`/ejecuciones`), con el pipeline identificado por su cuenta de servicio; falta el paso de los workflows que las manda |
 | Agente de IA | Núcleo en `apps/agent`. Corrió en local con Gemini (llave de AI Studio) sobre los planes de ejemplo el 29 nov 2026; no corre en el pipeline porque Vertex pide cuenta de pago |
 | PR de remediación del agente | Implementado en la CLI del agente (`--proponer-pr`): plantillas deterministas para CO-NET-01 y CO-TAG-01. Se corre en local; no corre en CI |
 | Reportes exportables | Listo: `GET /api/v1/reportes/cumplimiento` (JSON o CSV) y la descarga en la pantalla de evidencia |

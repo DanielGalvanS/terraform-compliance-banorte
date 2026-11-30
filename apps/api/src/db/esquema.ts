@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import {
   bigint,
   date,
+  integer,
   jsonb,
   pgEnum,
   pgTable,
@@ -13,10 +14,11 @@ import type { DecisionAgente } from '../model/esquemas.ts'
 
 /**
  * Esquema de la base de cumplimiento, tal como lo crea
- * `migraciones/0001_inicial.sql`. Los dos tienen que coincidir: las pruebas de
+ * `migraciones/*.sql`. Los dos tienen que coincidir: las pruebas de
  * los repositorios corren contra una base migrada y fallan si no.
  *
- * Solo lo que la API guarda: hallazgos, excepciones y decisiones del agente.
+ * Solo lo que la API guarda: hallazgos, excepciones, decisiones del agente y
+ * corridas del pipeline.
  * El catálogo vive en infra/policies/mappings.yaml (el mismo archivo de la
  * compuerta) y la evidencia en el bucket con retención, que impide alterarla.
  * La base es el índice consultable, no el registro inmutable.
@@ -44,6 +46,19 @@ export const estadoExcepcion = pgEnum('estado_excepcion', [
   'Revocada',
 ])
 export const resultadoCompuerta = pgEnum('resultado_compuerta', ['conforme', 'bloqueado', 'error'])
+export const tipoEjecucion = pgEnum('tipo_ejecucion', ['plan', 'apply', 'despliegue', 'drift'])
+export const resultadoEjecucion = pgEnum('resultado_ejecucion', [
+  'conforme',
+  'bloqueado',
+  'error',
+  'aplicado',
+  'desplegado',
+  'fallido',
+  'rechazado',
+  'cancelado',
+  'sin_drift',
+  'drift',
+])
 export const estadoDecision = pgEnum('estado_decision', [
   'analizado',
   'sin_violaciones',
@@ -118,6 +133,28 @@ export const decisiones = pgTable('decisiones', {
   versionPrompt: text('version_prompt').notNull(),
   hashEntradas: text('hash_entradas').notNull(),
   error: text('error'),
+  registradaEn: marcaDeTiempo('registrada_en').notNull().defaultNow(),
+  registradaPor: text('registrada_por').notNull(),
+})
+
+/** Corridas del pipeline (migraciones/0002_ejecuciones.sql). */
+export const ejecuciones = pgTable('ejecuciones', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  orden: bigint('orden', { mode: 'number' }).generatedAlwaysAsIdentity(),
+  clave: text('clave').notNull().unique(),
+  tipo: tipoEjecucion('tipo').notNull(),
+  ambiente: ambiente('ambiente').notNull(),
+  resultado: resultadoEjecucion('resultado').notNull(),
+  commit: text('commit').notNull(),
+  pullRequest: integer('pull_request'),
+  lanzadaPor: text('lanzada_por').notNull(),
+  aprobadaPor: text('aprobada_por'),
+  comentarioAprobacion: text('comentario_aprobacion'),
+  huellaPlan: text('huella_plan'),
+  violaciones: integer('violaciones').notNull().default(0),
+  recursos: text('recursos').array().notNull().default([]),
+  url: text('url').notNull(),
+  fecha: text('fecha').notNull(),
   registradaEn: marcaDeTiempo('registrada_en').notNull().defaultNow(),
   registradaPor: text('registrada_por').notNull(),
 })

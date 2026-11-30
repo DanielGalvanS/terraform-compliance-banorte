@@ -401,6 +401,14 @@ module "api" {
     # Las dos URLs del frontend: el navegador manda la que se abrió.
     ORIGENES_PERMITIDOS = join(",", module.web.urls)
     NIVEL_LOG           = "info"
+    # Las cuentas del pipeline registran sus corridas con un ID token de
+    # Google (Workload Identity Federation, sin llaves). Solo con rol Pipeline:
+    # agregar registros, nunca decidir ni cambiar nada. Las crea
+    # scripts/bootstrap/gcp_pipeline.sh, por eso no salen de module.iam.
+    AUTH_SERVICIOS = join(",", [
+      "ci-plan@${var.project_id}.iam.gserviceaccount.com=Pipeline",
+      "ci-apply@${var.project_id}.iam.gserviceaccount.com=Pipeline",
+    ])
   })
 
   depends_on = [google_project_service.apis]

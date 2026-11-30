@@ -13,7 +13,7 @@ import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { construirApp, PREFIJO } from '../src/app.ts'
 import { verificadorLocal } from '../src/auth/verificador.ts'
 import { conectar, migrar, type Base } from '../src/db/conexion.ts'
-import type { DecisionAgente, NuevoHallazgo } from '../src/model/esquemas.ts'
+import type { DecisionAgente, NuevaEjecucion, NuevoHallazgo } from '../src/model/esquemas.ts'
 import {
   decisionesEnMemoria,
   type DecisionesRepositorio,
@@ -23,6 +23,11 @@ import {
   type ExcepcionesRepositorio,
   type ExcepcionGuardada,
 } from '../src/repositorios/excepcionesRepositorio.ts'
+import {
+  ejecucionesEnMemoria,
+  ejecucionesEnPostgres,
+  type EjecucionesRepositorio,
+} from '../src/repositorios/ejecucionesRepositorio.ts'
 import {
   repositorioEnMemoria,
   type HallazgosRepositorio,
@@ -38,6 +43,7 @@ type Repositorios = {
   hallazgos: HallazgosRepositorio
   excepciones: ExcepcionesRepositorio
   decisiones: DecisionesRepositorio
+  ejecuciones: EjecucionesRepositorio
 }
 
 const URL_PRUEBAS = process.env['PRUEBAS_DATABASE_URL']
@@ -105,6 +111,24 @@ const nuevaDecision = (cambios: Partial<DecisionAgente> = {}): Omit<DecisionAgen
   hashEntradas: `sha256:${'a'.repeat(64)}`,
   error: null,
   registradaPor: 'agente',
+  ...cambios,
+})
+
+const nuevaEjecucion = (cambios: Partial<NuevaEjecucion> = {}): NuevaEjecucion => ({
+  clave: `github:${randomUUID()}:1:plan`,
+  tipo: 'plan',
+  ambiente: 'Dev',
+  resultado: 'bloqueado',
+  commit: 'abc1234',
+  pullRequest: 47,
+  lanzadaPor: 'juan',
+  aprobadaPor: null,
+  comentarioAprobacion: null,
+  huellaPlan: null,
+  violaciones: 2,
+  recursos: ['google_compute_firewall.ssh'],
+  url: 'https://github.com/org/repo/actions/runs/1',
+  fecha: '2026-11-30T10:00:00-06:00',
   ...cambios,
 })
 
@@ -251,6 +275,39 @@ function contrato(nombre: string, preparar: () => Promise<Repositorios>) {
       })
     })
 
+    describe('ejecuciones del pipeline', () => {
+      it('registra una corrida completa y no la duplica con la misma clave', async () => {
+        const datos = nuevaEjecucion()
+        const { ejecucion, yaExistia } = await r.ejecuciones.registrar(datos, 'Pipeline')
+        expect(yaExistia).toBe(false)
+        expect(ejecucion).toMatchObject({ ...datos, registradaPor: 'Pipeline' })
+        expect(await r.ejecuciones.obtener(ejecucion.id)).toEqual(ejecucion)
+        const otra = await r.ejecuciones.registrar({ ...datos, resultado: 'conforme' }, 'Pipeline')
+        expect(otra).toEqual({ ejecucion, yaExistia: true })
+        expect(await r.ejecuciones.obtener(randomUUID())).toBeNull()
+      })
+
+      it('lista de la más reciente a la más antigua y filtra', async () => {
+        const plan = (await r.ejecuciones.registrar(nuevaEjecucion(), 'Pipeline')).ejecucion
+        const apply = (
+          await r.ejecuciones.registrar(
+            nuevaEjecucion({
+              tipo: 'apply',
+              resultado: 'aplicado',
+              pullRequest: null,
+              aprobadaPor: 'bernardo',
+              huellaPlan: 'a'.repeat(64),
+            }),
+            'Pipeline',
+          )
+        ).ejecucion
+        expect((await r.ejecuciones.listar({})).map((e) => e.id)).toEqual([apply.id, plan.id])
+        expect((await r.ejecuciones.listar({ tipo: 'apply' })).map((e) => e.aprobadaPor)).toEqual(['bernardo'])
+        expect((await r.ejecuciones.listar({ pullRequest: 47 })).map((e) => e.id)).toEqual([plan.id])
+        expect(await r.ejecuciones.listar({ resultado: 'drift' })).toEqual([])
+      })
+    })
+
     describe('decisiones del agente', () => {
       it('guarda una decisión completa y la encuentra por id y por ejecución', async () => {
         const datos = nuevaDecision()
@@ -277,6 +334,7 @@ contrato('memoria', async () => ({
   hallazgos: repositorioEnMemoria(),
   excepciones: excepcionesEnMemoria([] as ExcepcionGuardada[]),
   decisiones: decisionesEnMemoria(),
+  ejecuciones: ejecucionesEnMemoria(),
 }))
 
 if (URL_PRUEBAS !== undefined) {
@@ -295,6 +353,7 @@ if (URL_PRUEBAS !== undefined) {
       hallazgos: hallazgosEnPostgres(base.db),
       excepciones: excepcionesEnPostgres(base.db),
       decisiones: decisionesEnPostgres(base.db),
+      ejecuciones: ejecucionesEnPostgres(base.db),
     }
   })
 
@@ -303,7 +362,7 @@ if (URL_PRUEBAS !== undefined) {
       base ??= conectar(URL_PRUEBAS)
       await base.sql`drop schema public cascade`
       await base.sql`create schema public`
-      expect(await migrar(base.sql)).toEqual(['0001_inicial.sql'])
+      expect(await migrar(base.sql)).toEqual(['0001_inicial.sql', '0002_ejecuciones.sql'])
       expect(await migrar(base.sql)).toEqual([])
     })
 

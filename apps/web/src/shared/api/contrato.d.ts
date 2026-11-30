@@ -92,7 +92,7 @@ export interface paths {
                                 rol: "Compliance Lead" | "Aprobador" | "Desarrollador" | "Auditor" | "Agente" | "Pipeline";
                                 iniciales: string;
                             };
-                            permisos: ("leer" | "solicitarExcepcion" | "decidirExcepcion" | "revocarExcepcion" | "cambiarEstadoHallazgo" | "registrarHallazgo" | "registrarDecision")[];
+                            permisos: ("leer" | "solicitarExcepcion" | "decidirExcepcion" | "revocarExcepcion" | "cambiarEstadoHallazgo" | "registrarHallazgo" | "registrarDecision" | "registrarEjecucion")[];
                         };
                     };
                 };
@@ -146,7 +146,7 @@ export interface paths {
                                 /** @enum {string} */
                                 rol: "Compliance Lead" | "Aprobador" | "Desarrollador" | "Auditor" | "Agente" | "Pipeline";
                             };
-                            permisos: ("leer" | "solicitarExcepcion" | "decidirExcepcion" | "revocarExcepcion" | "cambiarEstadoHallazgo" | "registrarHallazgo" | "registrarDecision")[];
+                            permisos: ("leer" | "solicitarExcepcion" | "decidirExcepcion" | "revocarExcepcion" | "cambiarEstadoHallazgo" | "registrarHallazgo" | "registrarDecision" | "registrarEjecucion")[];
                         };
                     };
                 };
@@ -2632,6 +2632,477 @@ export interface paths {
                             hashEntradas: string;
                             /** @default null */
                             error: string | null;
+                            /** Format: uuid */
+                            id: string;
+                            /** @description Fecha ISO 8601 en que la API la recibió */
+                            registradaEn: string;
+                            /** @description Identidad del token que la envió */
+                            registradaPor: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ejecuciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Corridas del pipeline, de la más reciente a la más antigua */
+        get: {
+            parameters: {
+                query?: {
+                    tipo?: "plan" | "apply" | "despliegue" | "drift";
+                    ambiente?: "Dev" | "QA" | "Prod";
+                    resultado?: "conforme" | "bloqueado" | "error" | "aplicado" | "desplegado" | "fallido" | "rechazado" | "cancelado" | "sin_drift" | "drift";
+                    pullRequest?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ejecuciones: {
+                                /** @description Única por corrida, por ejemplo github:<run_id>:<intento>:plan; repetirla no duplica */
+                                clave: string;
+                                /** @enum {string} */
+                                tipo: "plan" | "apply" | "despliegue" | "drift";
+                                /** @enum {string} */
+                                ambiente: "Dev" | "QA" | "Prod";
+                                /** @enum {string} */
+                                resultado: "conforme" | "bloqueado" | "error" | "aplicado" | "desplegado" | "fallido" | "rechazado" | "cancelado" | "sin_drift" | "drift";
+                                commit: string;
+                                /** @default null */
+                                pullRequest: number | null;
+                                /** @description Quién inició la corrida en GitHub */
+                                lanzadaPor: string;
+                                /**
+                                 * @description Quién aprobó en el environment; solo en apply y despliegue
+                                 * @default null
+                                 */
+                                aprobadaPor: string | null;
+                                /** @default null */
+                                comentarioAprobacion: string | null;
+                                /**
+                                 * @description SHA-256 del plan; la misma que comprueba el apply
+                                 * @default null
+                                 */
+                                huellaPlan: string | null;
+                                /**
+                                 * @description Violaciones de política en el veredicto
+                                 * @default 0
+                                 */
+                                violaciones: number;
+                                /**
+                                 * @description Recursos implicados: con violaciones, o con drift
+                                 * @default []
+                                 */
+                                recursos: string[];
+                                /**
+                                 * Format: uri
+                                 * @description La corrida en GitHub Actions
+                                 */
+                                url: string;
+                                /**
+                                 * Format: date-time
+                                 * @description Cuándo terminó la corrida
+                                 */
+                                fecha: string;
+                                /** Format: uuid */
+                                id: string;
+                                /** @description Fecha ISO 8601 en que la API la recibió */
+                                registradaEn: string;
+                                /** @description Identidad del token que la envió */
+                                registradaPor: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Registra una corrida del pipeline
+         * @description Solo el rol Pipeline. Idempotente por `clave`: repetirla responde 200 con lo ya registrado. 422 si el resultado no corresponde al tipo de corrida o si se atribuye una aprobación a algo que no pasa por el environment.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Única por corrida, por ejemplo github:<run_id>:<intento>:plan; repetirla no duplica */
+                        clave: string;
+                        /** @enum {string} */
+                        tipo: "plan" | "apply" | "despliegue" | "drift";
+                        /** @enum {string} */
+                        ambiente: "Dev" | "QA" | "Prod";
+                        /** @enum {string} */
+                        resultado: "conforme" | "bloqueado" | "error" | "aplicado" | "desplegado" | "fallido" | "rechazado" | "cancelado" | "sin_drift" | "drift";
+                        commit: string;
+                        /** @default null */
+                        pullRequest?: number | null;
+                        /** @description Quién inició la corrida en GitHub */
+                        lanzadaPor: string;
+                        /**
+                         * @description Quién aprobó en el environment; solo en apply y despliegue
+                         * @default null
+                         */
+                        aprobadaPor?: string | null;
+                        /** @default null */
+                        comentarioAprobacion?: string | null;
+                        /**
+                         * @description SHA-256 del plan; la misma que comprueba el apply
+                         * @default null
+                         */
+                        huellaPlan?: string | null;
+                        /**
+                         * @description Violaciones de política en el veredicto
+                         * @default 0
+                         */
+                        violaciones?: number;
+                        /**
+                         * @description Recursos implicados: con violaciones, o con drift
+                         * @default []
+                         */
+                        recursos?: string[];
+                        /**
+                         * Format: uri
+                         * @description La corrida en GitHub Actions
+                         */
+                        url: string;
+                        /**
+                         * Format: date-time
+                         * @description Cuándo terminó la corrida
+                         */
+                        fecha: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description Única por corrida, por ejemplo github:<run_id>:<intento>:plan; repetirla no duplica */
+                            clave: string;
+                            /** @enum {string} */
+                            tipo: "plan" | "apply" | "despliegue" | "drift";
+                            /** @enum {string} */
+                            ambiente: "Dev" | "QA" | "Prod";
+                            /** @enum {string} */
+                            resultado: "conforme" | "bloqueado" | "error" | "aplicado" | "desplegado" | "fallido" | "rechazado" | "cancelado" | "sin_drift" | "drift";
+                            commit: string;
+                            /** @default null */
+                            pullRequest: number | null;
+                            /** @description Quién inició la corrida en GitHub */
+                            lanzadaPor: string;
+                            /**
+                             * @description Quién aprobó en el environment; solo en apply y despliegue
+                             * @default null
+                             */
+                            aprobadaPor: string | null;
+                            /** @default null */
+                            comentarioAprobacion: string | null;
+                            /**
+                             * @description SHA-256 del plan; la misma que comprueba el apply
+                             * @default null
+                             */
+                            huellaPlan: string | null;
+                            /**
+                             * @description Violaciones de política en el veredicto
+                             * @default 0
+                             */
+                            violaciones: number;
+                            /**
+                             * @description Recursos implicados: con violaciones, o con drift
+                             * @default []
+                             */
+                            recursos: string[];
+                            /**
+                             * Format: uri
+                             * @description La corrida en GitHub Actions
+                             */
+                            url: string;
+                            /**
+                             * Format: date-time
+                             * @description Cuándo terminó la corrida
+                             */
+                            fecha: string;
+                            /** Format: uuid */
+                            id: string;
+                            /** @description Fecha ISO 8601 en que la API la recibió */
+                            registradaEn: string;
+                            /** @description Identidad del token que la envió */
+                            registradaPor: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description Única por corrida, por ejemplo github:<run_id>:<intento>:plan; repetirla no duplica */
+                            clave: string;
+                            /** @enum {string} */
+                            tipo: "plan" | "apply" | "despliegue" | "drift";
+                            /** @enum {string} */
+                            ambiente: "Dev" | "QA" | "Prod";
+                            /** @enum {string} */
+                            resultado: "conforme" | "bloqueado" | "error" | "aplicado" | "desplegado" | "fallido" | "rechazado" | "cancelado" | "sin_drift" | "drift";
+                            commit: string;
+                            /** @default null */
+                            pullRequest: number | null;
+                            /** @description Quién inició la corrida en GitHub */
+                            lanzadaPor: string;
+                            /**
+                             * @description Quién aprobó en el environment; solo en apply y despliegue
+                             * @default null
+                             */
+                            aprobadaPor: string | null;
+                            /** @default null */
+                            comentarioAprobacion: string | null;
+                            /**
+                             * @description SHA-256 del plan; la misma que comprueba el apply
+                             * @default null
+                             */
+                            huellaPlan: string | null;
+                            /**
+                             * @description Violaciones de política en el veredicto
+                             * @default 0
+                             */
+                            violaciones: number;
+                            /**
+                             * @description Recursos implicados: con violaciones, o con drift
+                             * @default []
+                             */
+                            recursos: string[];
+                            /**
+                             * Format: uri
+                             * @description La corrida en GitHub Actions
+                             */
+                            url: string;
+                            /**
+                             * Format: date-time
+                             * @description Cuándo terminó la corrida
+                             */
+                            fecha: string;
+                            /** Format: uuid */
+                            id: string;
+                            /** @description Fecha ISO 8601 en que la API la recibió */
+                            registradaEn: string;
+                            /** @description Identidad del token que la envió */
+                            registradaPor: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                            motivos: {
+                                campo: string;
+                                mensaje: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ejecuciones/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Una corrida del pipeline */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description Única por corrida, por ejemplo github:<run_id>:<intento>:plan; repetirla no duplica */
+                            clave: string;
+                            /** @enum {string} */
+                            tipo: "plan" | "apply" | "despliegue" | "drift";
+                            /** @enum {string} */
+                            ambiente: "Dev" | "QA" | "Prod";
+                            /** @enum {string} */
+                            resultado: "conforme" | "bloqueado" | "error" | "aplicado" | "desplegado" | "fallido" | "rechazado" | "cancelado" | "sin_drift" | "drift";
+                            commit: string;
+                            /** @default null */
+                            pullRequest: number | null;
+                            /** @description Quién inició la corrida en GitHub */
+                            lanzadaPor: string;
+                            /**
+                             * @description Quién aprobó en el environment; solo en apply y despliegue
+                             * @default null
+                             */
+                            aprobadaPor: string | null;
+                            /** @default null */
+                            comentarioAprobacion: string | null;
+                            /**
+                             * @description SHA-256 del plan; la misma que comprueba el apply
+                             * @default null
+                             */
+                            huellaPlan: string | null;
+                            /**
+                             * @description Violaciones de política en el veredicto
+                             * @default 0
+                             */
+                            violaciones: number;
+                            /**
+                             * @description Recursos implicados: con violaciones, o con drift
+                             * @default []
+                             */
+                            recursos: string[];
+                            /**
+                             * Format: uri
+                             * @description La corrida en GitHub Actions
+                             */
+                            url: string;
+                            /**
+                             * Format: date-time
+                             * @description Cuándo terminó la corrida
+                             */
+                            fecha: string;
                             /** Format: uuid */
                             id: string;
                             /** @description Fecha ISO 8601 en que la API la recibió */

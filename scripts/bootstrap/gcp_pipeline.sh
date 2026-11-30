@@ -317,6 +317,14 @@ permitir_suplantacion() {
     --project="${PROJECT_ID}" \
     --role=roles/iam.workloadIdentityUser \
     --member="${miembro}"
+  # Para pedir un ID token de la cuenta con audiencia de la API y registrar
+  # cada corrida en ella (DEV-43). Solo identifica a la cuenta ante la API;
+  # no da ningún permiso nuevo en GCP.
+  echo "    roles/iam.serviceAccountOpenIdTokenCreator → ${correo%%@*}"
+  ejecutar_callado gcloud iam service-accounts add-iam-policy-binding "${correo}" \
+    --project="${PROJECT_ID}" \
+    --role=roles/iam.serviceAccountOpenIdTokenCreator \
+    --member="${miembro}"
 }
 
 vincular_cuentas() {
