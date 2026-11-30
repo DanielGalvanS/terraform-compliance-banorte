@@ -40,6 +40,8 @@ def _argumentos(argv: list[str] | None) -> argparse.Namespace:
     a.add_argument("--comentario", help="Archivo Markdown para el comentario del PR")
     a.add_argument("--api-url", default=os.environ.get("API_URL"))
     a.add_argument("--tiempo-limite", type=float, default=TIEMPO_LIMITE)
+    a.add_argument("--escalar-jira", action="store_true", help="Abre o comenta tickets de Jira (ver README)")
+    a.add_argument("--simular-jira", action="store_true", help="Muestra qué tickets se crearían, sin red")
     return parser.parse_args(argv)
 
 
@@ -84,6 +86,14 @@ def main(argv: list[str] | None = None) -> int:
         f"{len(decision.clasificaciones)} clasificación(es) -> {args.salida}",
         file=sys.stderr,
     )
+
+    # Jira nunca cambia el código de salida: escalar es un aviso, no la compuerta.
+    if args.escalar_jira or args.simular_jira:
+        resumen = asyncio.run(
+            acciones.escalar_jira(decision, simular=args.simular_jira, pr=os.environ.get("PR_URL"))
+        )
+        for linea in resumen.lineas():
+            print(linea, file=sys.stderr)
 
     # Se registra también un error_agente: que el agente falló es evidencia.
     # Si hay API y el registro no entra, se bloquea: una decisión sin

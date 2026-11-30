@@ -84,11 +84,11 @@ y comprueba su huella SHA-256 antes de hacerlo.
 | Reportes exportables | Pendiente: el botón de la pantalla de evidencia no exporta |
 | Detección de drift programada | Cada hora con `drift.yml` (ver [compuerta.md](compuerta.md)) |
 | Notificación y aprobación por Slack | Pendiente |
-| Escalamiento a tickets de Jira | Pendiente |
+| Escalamiento a tickets de Jira | En la CLI del agente (`--escalar-jira`, `apps/agent/agente/jira.py`), sin duplicar tickets abiertos; no corre en CI porque el pipeline no ejecuta el agente (Vertex pide cuenta de pago) |
 
 Con API, la pantalla de aprobaciones muestra las excepciones pendientes y las
 decide de verdad. Sin API (prototipo) muestra «Enviada por Slack» porque dibuja
-el flujo que se pretende. **No existe ninguna integración con Slack ni Jira**: ni webhook, ni cliente de Slack, ni de Jira. La
+el flujo que se pretende. **No existe ninguna integración con Slack**: ni webhook ni cliente. Jira solo se usa desde la CLI del agente (`--escalar-jira`), fuera del pipeline. La
 aprobación que de verdad bloquea un despliegue vive en el environment de
 GitHub.
 
