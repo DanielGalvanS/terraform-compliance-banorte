@@ -92,7 +92,7 @@ export interface paths {
                                 rol: "Compliance Lead" | "Aprobador" | "Desarrollador" | "Auditor" | "Agente" | "Pipeline";
                                 iniciales: string;
                             };
-                            permisos: ("leer" | "solicitarExcepcion" | "decidirExcepcion" | "revocarExcepcion" | "cambiarEstadoHallazgo" | "registrarHallazgo" | "registrarDecision" | "registrarEjecucion")[];
+                            permisos: ("leer" | "solicitarExcepcion" | "decidirExcepcion" | "revocarExcepcion" | "cambiarEstadoHallazgo" | "registrarHallazgo" | "registrarDecision" | "registrarEjecucion" | "lanzarDrift" | "registrarCambioNube")[];
                         };
                     };
                 };
@@ -146,7 +146,7 @@ export interface paths {
                                 /** @enum {string} */
                                 rol: "Compliance Lead" | "Aprobador" | "Desarrollador" | "Auditor" | "Agente" | "Pipeline";
                             };
-                            permisos: ("leer" | "solicitarExcepcion" | "decidirExcepcion" | "revocarExcepcion" | "cambiarEstadoHallazgo" | "registrarHallazgo" | "registrarDecision" | "registrarEjecucion")[];
+                            permisos: ("leer" | "solicitarExcepcion" | "decidirExcepcion" | "revocarExcepcion" | "cambiarEstadoHallazgo" | "registrarHallazgo" | "registrarDecision" | "registrarEjecucion" | "lanzarDrift" | "registrarCambioNube")[];
                         };
                     };
                 };
@@ -3152,6 +3152,180 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/eventos-gcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recibe un cambio de GCP hecho fuera del pipeline (Pub/Sub push)
+         * @description Lo entrega la suscripción push de Pub/Sub con una entrada del audit log. Se registra como hallazgo de origen «Evento», se avisa a Slack y se lanza el drift. Una entrada que no es de auditoría, o un cambio hecho por una cuenta de servicio, se confirma con 200 sin registrar: si respondiera error, Pub/Sub la reintentaría para siempre. Reentregar la misma entrada no duplica el hallazgo.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        message: {
+                            /** @description La entrada del audit log, en JSON y base64 */
+                            data: string;
+                            messageId: string;
+                            publishTime?: string;
+                        };
+                        subscription: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            registrado: boolean;
+                            /** Format: uuid */
+                            hallazgoId: string | null;
+                            /** @description Por qué no se registró, si no se registró */
+                            motivo?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            registrado: boolean;
+                            /** Format: uuid */
+                            hallazgoId: string | null;
+                            /** @description Por qué no se registró, si no se registró */
+                            motivo?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/drift/lanzar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pide a GitHub que corra la revisión de drift ahora
+         * @description Lo llama Cloud Scheduler cada hora. 202 si GitHub aceptó; 503 si la API no tiene con qué lanzarlo o GitHub no respondió, para que Scheduler lo marque como fallido.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            lanzado: true;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
