@@ -39,3 +39,6 @@ veredicto.json
 # Reportes locales de scripts/conectividad/probar.sh; los resultados que
 # cuentan se copian a docs/conectividad.md.
 resultados-conectividad/
+
+# Marcador de dedup del aviso de drift (lo crea drift.yml en el runner).
+.aviso-drift
