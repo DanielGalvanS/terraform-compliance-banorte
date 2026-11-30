@@ -244,19 +244,28 @@ Decisiones:
 - **No detecta recursos creados a mano que Terraform no administra.** Solo
   vigila lo que está en el estado. Por eso la regla del equipo es que nada se
   crea en la consola.
+- **Una etiqueta nueva agregada a mano no es drift.** Desde la versión 5 del
+  proveedor de Google, `labels` solo administra las etiquetas que están en el
+  código; las demás aparecen en "Cambiados fuera de Terraform", pero el plan
+  no las toca. Cambiar o borrar una etiqueta del código sí es drift.
 - GitHub puede retrasar los `schedule` varios minutos y apaga los programados
   tras 60 días sin actividad en el repositorio.
 
 ### Probarlo
 
 1. **Actions → Drift → Run workflow**: debe salir ✅ sin drift.
-2. Cambiar algo a mano en la consola sobre un recurso administrado, por
-   ejemplo agregar una etiqueta a `vm-mdc-dev-01` (Compute Engine → la VM →
-   Editar → Etiquetas).
+2. Cambiar a mano, en la consola, una etiqueta que esté en el código: en
+   `vm-mdc-dev-01` (Compute Engine → la VM → Editar → Administrar etiquetas),
+   `ambiente` de `dev` a `prod`. Agregar una etiqueta nueva no sirve (ver
+   arriba). Hace falta `roles/compute.instanceAdmin.v1` en el proyecto.
 3. **Run workflow** otra vez, o esperar a la siguiente hora: debe salir ⛔ y
-   listar `module.compute.google_compute_instance.estas["vm-mdc-dev-01"]`.
-4. Revertir con **Aplicar cambios** y comprobar que la siguiente corrida vuelve
-   a ✅.
+   listar `module.compute.google_compute_instance.estas["vm-mdc-dev-01"]` con
+   `update`.
+4. Regresar `ambiente` a `dev` (a mano o con **Aplicar cambios**) y comprobar
+   que la siguiente corrida vuelve a ✅.
+
+Probado el 29 nov 2026 con estos pasos: ⛔ con la etiqueta cambiada y ✅ al
+regresarla.
 
 ## El frontend también se comprueba
 
