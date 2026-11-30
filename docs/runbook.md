@@ -10,7 +10,7 @@ termina en una acción. El porqué de cada regla está en
 lista recursos con `update`, `create` o `delete`.
 
 `drift.yml` está programado cada hora, pero GitHub lo ejecuta con retraso: en
-la práctica corre cada 5–9 h. Para comprobar algo ya, **Run workflow**.
+la práctica corre cada 5–11 h. Para comprobar algo ya, **Run workflow**.
 
 1. Abre el resumen de la corrida. Por cada recurso dice qué atributo cambió.
    El detalle completo está en el artefacto `drift-dev-<run>`
@@ -90,7 +90,8 @@ protección de `main` o aprobar el environment `dev`. Nadie más, ni el agente.
 2. Haz el cambio mínimo. Si se aplica, que sea por **Aplicar cambios**, no por
    la consola: así queda el plan, su huella y la evidencia del apply.
 3. **Registra la evidencia** en el ticket: enlace a la corrida, artefactos
-   (`veredicto-<PR>`, `plan-dev-<run>`, `evidencia-dev-<run>`) y la hora.
+   (`veredicto-<PR>`, `veredicto-dev-<run>`, `evidencia-dev-<run>`) y la hora. El
+   plan binario no se conserva: `apply.yml` lo borra al terminar.
 4. **Después**, revierte o regulariza en un PR normal que pase la compuerta,
    o solicita una excepción con fecha de vencimiento. Vuelve a activar
    cualquier regla de protección que se haya relajado.
