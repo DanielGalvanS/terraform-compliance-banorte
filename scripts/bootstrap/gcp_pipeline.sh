@@ -231,18 +231,21 @@ roles_apply() {
 # --- 5b. Agentes de servicio para las llaves CMEK -----------------------------
 
 crear_agentes_servicio() {
-  titulo "5b. Agentes de servicio de Cloud SQL y Secret Manager"
+  titulo "5b. Agentes de servicio de Cloud SQL, Secret Manager y Pub/Sub"
   # Terraform da a estos agentes permiso de usar las llaves de KMS, pero Google
   # los crea hasta que alguien los pide: sin este paso el primer apply falla
   # con "Service account service-NUMERO@gcp-sa-... does not exist" y Secret
   # Manager no acepta CMEK. Se piden aquí y no en Terraform porque requieren
   # el proveedor google-beta. Es idempotente: si ya existen, no pasa nada.
+  # Pub/Sub: el tópico de cambios hechos a mano va cifrado con la llave
+  # «eventos» (modules/eventos).
   ejecutar gcloud services enable \
     sqladmin.googleapis.com \
     secretmanager.googleapis.com \
+    pubsub.googleapis.com \
     --project="${PROJECT_ID}"
   local servicio
-  for servicio in sqladmin.googleapis.com secretmanager.googleapis.com; do
+  for servicio in sqladmin.googleapis.com secretmanager.googleapis.com pubsub.googleapis.com; do
     ejecutar_callado gcloud beta services identity create \
       --service="${servicio}" \
       --project="${PROJECT_ID}"
