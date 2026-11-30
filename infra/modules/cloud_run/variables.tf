@@ -48,6 +48,39 @@ variable "variables_entorno" {
   default     = {}
 }
 
+variable "variables_secretas" {
+  description = <<-DESC
+    Variables de entorno cuyo valor se lee de Secret Manager, indexadas por
+    nombre de la variable. `secreto` es el id o el nombre del secreto. La
+    cuenta del servicio necesita roles/secretmanager.secretAccessor sobre él
+    (en module.secrets, `lectores`). El secreto debe tener al menos una
+    versión antes de usarse: sin ella, la revisión nueva no arranca.
+  DESC
+  type = map(object({
+    secreto = string
+    version = optional(string, "latest")
+  }))
+  default = {}
+
+  validation {
+    condition     = length(setintersection(keys(var.variables_secretas), keys(var.variables_entorno))) == 0
+    error_message = "Una variable no puede estar en variables_entorno y en variables_secretas a la vez."
+  }
+}
+
+variable "salida_vpc" {
+  description = <<-DESC
+    Red y subred para la salida a la VPC (Direct VPC egress). Hace falta para
+    llegar a servicios con IP privada, como Cloud SQL. Con null, el servicio
+    no entra a la VPC.
+  DESC
+  type = object({
+    red    = string
+    subred = string
+  })
+  default = null
+}
+
 variable "max_instancias" {
   description = <<-DESC
     Tope de instancias. La API guarda sus datos en memoria mientras no tenga

@@ -163,6 +163,14 @@ module "secretos" {
       lectores  = [module.iam.miembros["app-api"]]
       llave_kms = module.kms.llaves["secretos"]
     }
+    # La cadena de conexión completa de la API (usuario, contraseña, IP
+    # privada y base). Terraform crea el contenedor vacío; el valor lo carga
+    # scripts/base/preparar_base_api.sh, así que la contraseña nunca pasa por
+    # el estado. Solo app-api la puede leer.
+    conexion-base-api = {
+      lectores  = [module.iam.miembros["app-api"]]
+      llave_kms = module.kms.llaves["secretos"]
+    }
   }
 
   # Como Cloud SQL: el secreto no puede crearse antes de que el agente de
@@ -367,13 +375,27 @@ module "api" {
   publico                 = true
   proteger_contra_borrado = false
 
-  # Sin DATABASE_URL todavía: la API guarda hallazgos y excepciones en memoria,
-  # y por eso queda en una sola instancia (el valor por defecto del módulo). La
-  # evidencia sí va al bucket con retención.
-  #
-  # Y esa instancia queda siempre encendida: si escalara a cero, cada vez que
-  # se apaga se perderían las excepciones y los cambios de estado. Cuesta unos
-  # USD 5–10 al mes; se vuelve a 0 cuando la API tenga Postgres.
+  # Salida a la VPC: Cloud SQL solo tiene IP privada (CO-DB-01), así que la
+  # API necesita entrar a la red para llegar a ella. Solo el tráfico a rangos
+  # privados entra; el resto sale directo como antes.
+  salida_vpc = {
+    red    = module.red.red_id
+    subred = module.red.subred_id
+  }
+
+  # DATABASE_URL se lee de Secret Manager, nunca como texto. Va detrás de
+  # base_api porque el secreto necesita una versión antes de usarse: sin ella
+  # la revisión nueva no arranca. Ver docs/despliegue.md, «Base de datos de
+  # la API».
+  variables_secretas = var.base_api ? {
+    DATABASE_URL = { secreto = module.secretos.secretos["conexion-base-api"] }
+  } : {}
+
+  # Mientras la API guarde en memoria queda en una sola instancia (el valor
+  # por defecto del módulo) y siempre encendida: si escalara a cero, cada vez
+  # que se apaga se perderían las excepciones y los cambios de estado. Cuesta
+  # unos USD 5–10 al mes; se vuelve a 0 cuando sus repositorios usen Postgres.
+  # La evidencia ya va al bucket con retención.
   min_instancias = 1
   variables_entorno = merge(local.autenticacion_api, {
     EVIDENCIA_BUCKET = module.logging.bucket
