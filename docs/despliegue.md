@@ -69,8 +69,10 @@ La API y el frontend reales los sube el workflow **Desplegar aplicaciones**
 
 1. Actions → **Desplegar aplicaciones** → **Run workflow** sobre `main`.
 2. El workflow construye las dos imágenes y se pausa en el environment `dev`.
-   Al aprobar, las sube a Artifact Registry con el commit como etiqueta y
-   despliega primero la API y después el frontend.
+   Al aprobar, las sube a Artifact Registry con la etiqueta `<commit>-<corrida>`
+   y despliega primero la API y después el frontend. La corrida va en la
+   etiqueta porque el frontend compila variables de GitHub (`IDP_API_KEY`, URL
+   de la API): si cambian, basta con volver a correr el workflow, sin commit.
 3. Al final comprueba que la API responde en `/salud`, que el frontend sirve
    la aplicación y que la API acepta al frontend como origen (CORS). Las URLs
    quedan en el resumen del run.
