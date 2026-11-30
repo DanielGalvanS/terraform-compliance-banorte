@@ -62,6 +62,22 @@ variable "max_instancias" {
   }
 }
 
+variable "min_instancias" {
+  description = <<-DESC
+    Instancias siempre encendidas. Con 0 el servicio escala a cero y no cobra
+    sin tráfico, pero una API que guarda datos en memoria los pierde cada vez
+    que se apaga. Con 1 la instancia sigue viva (con cpu_idle solo cobra CPU
+    mientras atiende) y se evita también el arranque en frío.
+  DESC
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.min_instancias >= 0 && var.min_instancias <= var.max_instancias
+    error_message = "Entre 0 y max_instancias."
+  }
+}
+
 variable "cpu" {
   description = "CPU por instancia."
   type        = string
