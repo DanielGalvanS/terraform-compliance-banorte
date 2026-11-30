@@ -207,6 +207,12 @@ def construir(veredicto: dict, indice: dict[str, dict], entorno: dict) -> dict:
     if botones:
         bloques.append({"type": "actions", "elements": botones})
 
+    if entorno.get("nota"):
+        bloques.insert(1, {
+            "type": "section",
+            "text": {"type": "mrkdwn", "text": entorno["nota"]},
+        })
+
     bloques.append({
         "type": "context",
         "elements": [{
@@ -316,6 +322,12 @@ def construir_drift(reporte: dict, entorno: dict) -> dict:
             }],
         })
 
+    if entorno.get("nota"):
+        bloques.insert(1, {
+            "type": "section",
+            "text": {"type": "mrkdwn", "text": entorno["nota"]},
+        })
+
     bloques.append({
         "type": "context",
         "elements": [{"type": "mrkdwn", "text": f"{reporte.get('fecha', '')}"}],
@@ -386,6 +398,7 @@ def main() -> int:
     entorno = {
         "ambiente": os.environ.get("AMBIENTE", ""),
         "canal": os.environ.get("CANAL", ""),
+        "nota": os.environ.get("NOTA", ""),
         "url_pr": os.environ.get("URL_PR", ""),
         "titulo_pr": os.environ.get("TITULO_PR", ""),
         "url_ejecucion": os.environ.get("URL_EJECUCION", ""),

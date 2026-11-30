@@ -40,6 +40,13 @@ inputs:
     description: Ambiente evaluado, para el encabezado del mensaje.
     required: false
     default: dev
+  nota:
+    description: >-
+      Línea extra al pie del mensaje, para lo que el reporte por sí solo no
+      cuenta. La usa plan.yml cuando el veredicto que se envía no es el del
+      PR sino el de la base.
+    required: false
+    default: ''
   canal:
     description: >-
       Canal de destino. Solo tiene efecto en webhooks que lo permiten; los
@@ -91,6 +98,7 @@ runs:
         VEREDICTO: ${{ inputs.veredicto }}
         CATALOGO: ${{ inputs.catalogo }}
         AMBIENTE: ${{ inputs.ambiente }}
+        NOTA: ${{ inputs.nota }}
         CANAL: ${{ inputs.canal }}
         URL_PR: ${{ inputs.url_pr }}
         TITULO_PR: ${{ inputs.titulo_pr }}

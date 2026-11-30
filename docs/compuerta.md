@@ -368,6 +368,23 @@ veredicto en `#cmp-hallazgos`. Solo cuando hay algo que leer:
 | `error` | Sí | El cambio se bloquea por falla segura; hay que revisar el pipeline, no el Terraform |
 | `conforme` | No | Un mensaje verde por cada PR convierte el canal en ruido y deja de leerse |
 
+#### Cuál de los dos veredictos se avisa
+
+`plan.yml` evalúa el plan dos veces, con las políticas del PR y con las de la
+base, y el PR solo pasa si las dos son conformes. El aviso es uno solo, así que
+elige el veredicto que explica el bloqueo:
+
+| Políticas del PR | Políticas de la base | Qué se avisa |
+| --- | --- | --- |
+| Bloquean o fallan | Cualquiera | El veredicto del PR: trae los hallazgos que hay que corregir |
+| Conformes | Bloquean o fallan | El veredicto de la base, con una nota en rojo |
+| Conformes | Conformes | Nada |
+
+El segundo caso es justo el que la doble evaluación existe para atrapar: un PR
+que debilita un control sale conforme con sus propias políticas. Avisar solo
+del veredicto del PR dejaría el canal mudo precisamente ahí, así que el mensaje
+lo dice en la primera línea.
+
 El mensaje trae la severidad y los marcos de cada hallazgo, que el veredicto no
 guarda: la acción los cruza con `infra/policies/mappings.yaml` usando `conftest
 parse`. Los hallazgos salen ordenados por severidad y se listan los primeros 10;

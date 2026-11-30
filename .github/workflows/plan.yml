@@ -284,19 +284,62 @@ jobs:
               body: partes.join('\n'),
             })
 
-      # Avisa al canal de hallazgos cuando la compuerta bloquea o el
-      # evaluador falla. Nunca cuando el cambio es conforme: un verde por PR
-      # convierte el canal en ruido y deja de leerse.
+      # LA COMPUERTA TIENE DOS VEREDICTOS, EL AVISO UNO
+      # Desde DEV-42 el plan se evalúa con las políticas del PR y con las de
+      # la base, y el PR solo pasa si las dos son conformes. Avisar solo del
+      # veredicto del PR dejaría mudo justo el caso que esa doble evaluación
+      # existe para atrapar: un PR que afloja un control sale conforme con sus
+      # propias políticas, y lo bloquean las de la base.
       #
+      # Por eso se elige el veredicto que explica el bloqueo, y si el que
+      # manda es el de la base se dice por qué en el propio mensaje.
+      - name: Elegir el veredicto que se avisa
+        id: aviso
+        if: always() && steps.compuerta.conclusion != 'skipped'
+        run: |
+          set -uo pipefail
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, sys
+
+          def resultado(ruta):
+              try:
+                  with open(ruta, encoding="utf-8") as archivo:
+                      return json.load(archivo).get("resultado", "error")
+              except FileNotFoundError:
+                  return "ausente"
+              except Exception:
+                  return "error"
+
+          pr, base = resultado("veredicto.json"), resultado("veredicto_base.json")
+          print(f"Veredicto del PR: {pr}. Veredicto de la base: {base}.", file=sys.stderr)
+
+          def interesa(valor):
+              return valor not in ("conforme", "ausente")
+
+          if interesa(pr):
+              # El del PR trae los hallazgos que hay que corregir.
+              print("archivo=veredicto.json")
+          elif interesa(base):
+              print("archivo=veredicto_base.json")
+              print("nota=:rotating_light: *Las políticas del PR aprueban este plan; "
+                    "las de la base lo bloquean.* El aviso muestra el veredicto de la "
+                    "base: revisa si el PR debilita un control.")
+          else:
+              # Conforme por ambas: el action no enviará nada, pero necesita
+              # un archivo para decidirlo.
+              print("archivo=veredicto.json")
+          PY
+
       # Sin el secret configurado el paso deja un ::warning y sigue: la
       # compuerta ya decidió antes de llegar aquí, y un webhook caído no debe
       # volver rojo un PR conforme ni tapar un bloqueo.
       - name: Avisar a Slack
-        if: always() && steps.compuerta.conclusion != 'skipped'
+        if: always() && steps.aviso.outputs.archivo != ''
         uses: ./.github/actions/notificar-slack
         with:
           webhook: ${{ secrets.SLACK_WEBHOOK_HALLAZGOS }}
-          veredicto: veredicto.json
+          veredicto: ${{ steps.aviso.outputs.archivo }}
+          nota: ${{ steps.aviso.outputs.nota }}
           ambiente: ${{ env.AMBIENTE }}
           url_pr: ${{ github.event.pull_request.html_url }}
           titulo_pr: ${{ github.event.pull_request.title }}
