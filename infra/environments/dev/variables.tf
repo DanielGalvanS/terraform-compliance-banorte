@@ -80,13 +80,12 @@ variable "base_api" {
     La API recibe DATABASE_URL desde el secreto conexion-base-api y guarda en
     Cloud SQL en vez de en memoria.
 
-    Se activa en dos pasos, porque el secreto necesita un valor antes de que
-    Cloud Run lo lea: primero un apply con false (crea el secreto vacío y la
-    salida a la VPC), luego scripts/base/preparar_base_api.sh carga el valor,
-    y después un PR que lo cambia a true. Ver docs/despliegue.md.
+    El secreto necesita un valor antes de que Cloud Run lo lea. Al recrear el
+    ambiente desde cero, fíjalo en false en terraform.tfvars hasta correr
+    scripts/base/preparar_base_api.sh. Ver docs/despliegue.md, paso 6.
   DESC
   type        = bool
-  default     = false
+  default     = true
 
   validation {
     # La API se niega a arrancar con base real y usuarios de demostración

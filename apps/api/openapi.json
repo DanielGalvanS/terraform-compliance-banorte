@@ -150,7 +150,8 @@
                           "revocarExcepcion",
                           "cambiarEstadoHallazgo",
                           "registrarHallazgo",
-                          "registrarDecision"
+                          "registrarDecision",
+                          "registrarEjecucion"
                         ]
                       }
                     }
@@ -242,7 +243,8 @@
                           "revocarExcepcion",
                           "cambiarEstadoHallazgo",
                           "registrarHallazgo",
-                          "registrarDecision"
+                          "registrarDecision",
+                          "registrarEjecucion"
                         ]
                       }
                     }
@@ -6288,6 +6290,1047 @@
                     "versionPrompt",
                     "hashEntradas",
                     "error",
+                    "id",
+                    "registradaEn",
+                    "registradaPor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "detalle": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "detalle": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "detalle": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ejecuciones": {
+      "post": {
+        "summary": "Registra una corrida del pipeline",
+        "tags": [
+          "pipeline"
+        ],
+        "description": "Solo el rol Pipeline. Idempotente por `clave`: repetirla responde 200 con lo ya registrado. 422 si el resultado no corresponde al tipo de corrida o si se atribuye una aprobación a algo que no pasa por el environment.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "clave": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "Única por corrida, por ejemplo github:<run_id>:<intento>:plan; repetirla no duplica"
+                  },
+                  "tipo": {
+                    "type": "string",
+                    "enum": [
+                      "plan",
+                      "apply",
+                      "despliegue",
+                      "drift"
+                    ]
+                  },
+                  "ambiente": {
+                    "type": "string",
+                    "enum": [
+                      "Dev",
+                      "QA",
+                      "Prod"
+                    ]
+                  },
+                  "resultado": {
+                    "type": "string",
+                    "enum": [
+                      "conforme",
+                      "bloqueado",
+                      "error",
+                      "aplicado",
+                      "desplegado",
+                      "fallido",
+                      "rechazado",
+                      "cancelado",
+                      "sin_drift",
+                      "drift"
+                    ]
+                  },
+                  "commit": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "pullRequest": {
+                    "default": null,
+                    "nullable": true,
+                    "type": "integer",
+                    "minimum": 0,
+                    "exclusiveMinimum": true,
+                    "maximum": 9007199254740991
+                  },
+                  "lanzadaPor": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100,
+                    "description": "Quién inició la corrida en GitHub"
+                  },
+                  "aprobadaPor": {
+                    "default": null,
+                    "description": "Quién aprobó en el environment; solo en apply y despliegue",
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 100
+                  },
+                  "comentarioAprobacion": {
+                    "default": null,
+                    "nullable": true,
+                    "type": "string",
+                    "maxLength": 2000
+                  },
+                  "huellaPlan": {
+                    "default": null,
+                    "description": "SHA-256 del plan; la misma que comprueba el apply",
+                    "nullable": true,
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "violaciones": {
+                    "default": 0,
+                    "description": "Violaciones de política en el veredicto",
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  "recursos": {
+                    "default": [],
+                    "description": "Recursos implicados: con violaciones, o con drift",
+                    "maxItems": 200,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 300
+                    }
+                  },
+                  "url": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "format": "uri",
+                    "description": "La corrida en GitHub Actions"
+                  },
+                  "fecha": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                    "description": "Cuándo terminó la corrida"
+                  }
+                },
+                "required": [
+                  "clave",
+                  "tipo",
+                  "ambiente",
+                  "resultado",
+                  "commit",
+                  "lanzadaPor",
+                  "url",
+                  "fecha"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "clave": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Única por corrida, por ejemplo github:<run_id>:<intento>:plan; repetirla no duplica"
+                    },
+                    "tipo": {
+                      "type": "string",
+                      "enum": [
+                        "plan",
+                        "apply",
+                        "despliegue",
+                        "drift"
+                      ]
+                    },
+                    "ambiente": {
+                      "type": "string",
+                      "enum": [
+                        "Dev",
+                        "QA",
+                        "Prod"
+                      ]
+                    },
+                    "resultado": {
+                      "type": "string",
+                      "enum": [
+                        "conforme",
+                        "bloqueado",
+                        "error",
+                        "aplicado",
+                        "desplegado",
+                        "fallido",
+                        "rechazado",
+                        "cancelado",
+                        "sin_drift",
+                        "drift"
+                      ]
+                    },
+                    "commit": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "pullRequest": {
+                      "default": null,
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": 0,
+                      "exclusiveMinimum": true,
+                      "maximum": 9007199254740991
+                    },
+                    "lanzadaPor": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100,
+                      "description": "Quién inició la corrida en GitHub"
+                    },
+                    "aprobadaPor": {
+                      "default": null,
+                      "description": "Quién aprobó en el environment; solo en apply y despliegue",
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "comentarioAprobacion": {
+                      "default": null,
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 2000
+                    },
+                    "huellaPlan": {
+                      "default": null,
+                      "description": "SHA-256 del plan; la misma que comprueba el apply",
+                      "nullable": true,
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "violaciones": {
+                      "default": 0,
+                      "description": "Violaciones de política en el veredicto",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "recursos": {
+                      "default": [],
+                      "description": "Recursos implicados: con violaciones, o con drift",
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 300
+                      }
+                    },
+                    "url": {
+                      "type": "string",
+                      "maxLength": 500,
+                      "format": "uri",
+                      "description": "La corrida en GitHub Actions"
+                    },
+                    "fecha": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "description": "Cuándo terminó la corrida"
+                    },
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "registradaEn": {
+                      "type": "string",
+                      "description": "Fecha ISO 8601 en que la API la recibió"
+                    },
+                    "registradaPor": {
+                      "type": "string",
+                      "description": "Identidad del token que la envió"
+                    }
+                  },
+                  "required": [
+                    "clave",
+                    "tipo",
+                    "ambiente",
+                    "resultado",
+                    "commit",
+                    "pullRequest",
+                    "lanzadaPor",
+                    "aprobadaPor",
+                    "comentarioAprobacion",
+                    "huellaPlan",
+                    "violaciones",
+                    "recursos",
+                    "url",
+                    "fecha",
+                    "id",
+                    "registradaEn",
+                    "registradaPor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "clave": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Única por corrida, por ejemplo github:<run_id>:<intento>:plan; repetirla no duplica"
+                    },
+                    "tipo": {
+                      "type": "string",
+                      "enum": [
+                        "plan",
+                        "apply",
+                        "despliegue",
+                        "drift"
+                      ]
+                    },
+                    "ambiente": {
+                      "type": "string",
+                      "enum": [
+                        "Dev",
+                        "QA",
+                        "Prod"
+                      ]
+                    },
+                    "resultado": {
+                      "type": "string",
+                      "enum": [
+                        "conforme",
+                        "bloqueado",
+                        "error",
+                        "aplicado",
+                        "desplegado",
+                        "fallido",
+                        "rechazado",
+                        "cancelado",
+                        "sin_drift",
+                        "drift"
+                      ]
+                    },
+                    "commit": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "pullRequest": {
+                      "default": null,
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": 0,
+                      "exclusiveMinimum": true,
+                      "maximum": 9007199254740991
+                    },
+                    "lanzadaPor": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100,
+                      "description": "Quién inició la corrida en GitHub"
+                    },
+                    "aprobadaPor": {
+                      "default": null,
+                      "description": "Quién aprobó en el environment; solo en apply y despliegue",
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "comentarioAprobacion": {
+                      "default": null,
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 2000
+                    },
+                    "huellaPlan": {
+                      "default": null,
+                      "description": "SHA-256 del plan; la misma que comprueba el apply",
+                      "nullable": true,
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "violaciones": {
+                      "default": 0,
+                      "description": "Violaciones de política en el veredicto",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "recursos": {
+                      "default": [],
+                      "description": "Recursos implicados: con violaciones, o con drift",
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 300
+                      }
+                    },
+                    "url": {
+                      "type": "string",
+                      "maxLength": 500,
+                      "format": "uri",
+                      "description": "La corrida en GitHub Actions"
+                    },
+                    "fecha": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "description": "Cuándo terminó la corrida"
+                    },
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "registradaEn": {
+                      "type": "string",
+                      "description": "Fecha ISO 8601 en que la API la recibió"
+                    },
+                    "registradaPor": {
+                      "type": "string",
+                      "description": "Identidad del token que la envió"
+                    }
+                  },
+                  "required": [
+                    "clave",
+                    "tipo",
+                    "ambiente",
+                    "resultado",
+                    "commit",
+                    "pullRequest",
+                    "lanzadaPor",
+                    "aprobadaPor",
+                    "comentarioAprobacion",
+                    "huellaPlan",
+                    "violaciones",
+                    "recursos",
+                    "url",
+                    "fecha",
+                    "id",
+                    "registradaEn",
+                    "registradaPor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "detalle": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "detalle": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "detalle": {
+                      "type": "string"
+                    },
+                    "motivos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "campo": {
+                            "type": "string"
+                          },
+                          "mensaje": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "campo",
+                          "mensaje"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "motivos"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "Corridas del pipeline, de la más reciente a la más antigua",
+        "tags": [
+          "pipeline"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "plan",
+                "apply",
+                "despliegue",
+                "drift"
+              ]
+            },
+            "in": "query",
+            "name": "tipo",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Dev",
+                "QA",
+                "Prod"
+              ]
+            },
+            "in": "query",
+            "name": "ambiente",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "conforme",
+                "bloqueado",
+                "error",
+                "aplicado",
+                "desplegado",
+                "fallido",
+                "rechazado",
+                "cancelado",
+                "sin_drift",
+                "drift"
+              ]
+            },
+            "in": "query",
+            "name": "resultado",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "exclusiveMinimum": true,
+              "maximum": 9007199254740991
+            },
+            "in": "query",
+            "name": "pullRequest",
+            "required": false
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ejecuciones": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "clave": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 200,
+                            "description": "Única por corrida, por ejemplo github:<run_id>:<intento>:plan; repetirla no duplica"
+                          },
+                          "tipo": {
+                            "type": "string",
+                            "enum": [
+                              "plan",
+                              "apply",
+                              "despliegue",
+                              "drift"
+                            ]
+                          },
+                          "ambiente": {
+                            "type": "string",
+                            "enum": [
+                              "Dev",
+                              "QA",
+                              "Prod"
+                            ]
+                          },
+                          "resultado": {
+                            "type": "string",
+                            "enum": [
+                              "conforme",
+                              "bloqueado",
+                              "error",
+                              "aplicado",
+                              "desplegado",
+                              "fallido",
+                              "rechazado",
+                              "cancelado",
+                              "sin_drift",
+                              "drift"
+                            ]
+                          },
+                          "commit": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100
+                          },
+                          "pullRequest": {
+                            "default": null,
+                            "nullable": true,
+                            "type": "integer",
+                            "minimum": 0,
+                            "exclusiveMinimum": true,
+                            "maximum": 9007199254740991
+                          },
+                          "lanzadaPor": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 100,
+                            "description": "Quién inició la corrida en GitHub"
+                          },
+                          "aprobadaPor": {
+                            "default": null,
+                            "description": "Quién aprobó en el environment; solo en apply y despliegue",
+                            "nullable": true,
+                            "type": "string",
+                            "maxLength": 100
+                          },
+                          "comentarioAprobacion": {
+                            "default": null,
+                            "nullable": true,
+                            "type": "string",
+                            "maxLength": 2000
+                          },
+                          "huellaPlan": {
+                            "default": null,
+                            "description": "SHA-256 del plan; la misma que comprueba el apply",
+                            "nullable": true,
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{64}$"
+                          },
+                          "violaciones": {
+                            "default": 0,
+                            "description": "Violaciones de política en el veredicto",
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 9007199254740991
+                          },
+                          "recursos": {
+                            "default": [],
+                            "description": "Recursos implicados: con violaciones, o con drift",
+                            "maxItems": 200,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 300
+                            }
+                          },
+                          "url": {
+                            "type": "string",
+                            "maxLength": 500,
+                            "format": "uri",
+                            "description": "La corrida en GitHub Actions"
+                          },
+                          "fecha": {
+                            "type": "string",
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                            "description": "Cuándo terminó la corrida"
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "registradaEn": {
+                            "type": "string",
+                            "description": "Fecha ISO 8601 en que la API la recibió"
+                          },
+                          "registradaPor": {
+                            "type": "string",
+                            "description": "Identidad del token que la envió"
+                          }
+                        },
+                        "required": [
+                          "clave",
+                          "tipo",
+                          "ambiente",
+                          "resultado",
+                          "commit",
+                          "pullRequest",
+                          "lanzadaPor",
+                          "aprobadaPor",
+                          "comentarioAprobacion",
+                          "huellaPlan",
+                          "violaciones",
+                          "recursos",
+                          "url",
+                          "fecha",
+                          "id",
+                          "registradaEn",
+                          "registradaPor"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "ejecuciones"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "detalle": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "detalle": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ejecuciones/{id}": {
+      "get": {
+        "summary": "Una corrida del pipeline",
+        "tags": [
+          "pipeline"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "id",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "clave": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 200,
+                      "description": "Única por corrida, por ejemplo github:<run_id>:<intento>:plan; repetirla no duplica"
+                    },
+                    "tipo": {
+                      "type": "string",
+                      "enum": [
+                        "plan",
+                        "apply",
+                        "despliegue",
+                        "drift"
+                      ]
+                    },
+                    "ambiente": {
+                      "type": "string",
+                      "enum": [
+                        "Dev",
+                        "QA",
+                        "Prod"
+                      ]
+                    },
+                    "resultado": {
+                      "type": "string",
+                      "enum": [
+                        "conforme",
+                        "bloqueado",
+                        "error",
+                        "aplicado",
+                        "desplegado",
+                        "fallido",
+                        "rechazado",
+                        "cancelado",
+                        "sin_drift",
+                        "drift"
+                      ]
+                    },
+                    "commit": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100
+                    },
+                    "pullRequest": {
+                      "default": null,
+                      "nullable": true,
+                      "type": "integer",
+                      "minimum": 0,
+                      "exclusiveMinimum": true,
+                      "maximum": 9007199254740991
+                    },
+                    "lanzadaPor": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 100,
+                      "description": "Quién inició la corrida en GitHub"
+                    },
+                    "aprobadaPor": {
+                      "default": null,
+                      "description": "Quién aprobó en el environment; solo en apply y despliegue",
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 100
+                    },
+                    "comentarioAprobacion": {
+                      "default": null,
+                      "nullable": true,
+                      "type": "string",
+                      "maxLength": 2000
+                    },
+                    "huellaPlan": {
+                      "default": null,
+                      "description": "SHA-256 del plan; la misma que comprueba el apply",
+                      "nullable": true,
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{64}$"
+                    },
+                    "violaciones": {
+                      "default": 0,
+                      "description": "Violaciones de política en el veredicto",
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "recursos": {
+                      "default": [],
+                      "description": "Recursos implicados: con violaciones, o con drift",
+                      "maxItems": 200,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 300
+                      }
+                    },
+                    "url": {
+                      "type": "string",
+                      "maxLength": 500,
+                      "format": "uri",
+                      "description": "La corrida en GitHub Actions"
+                    },
+                    "fecha": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "description": "Cuándo terminó la corrida"
+                    },
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "registradaEn": {
+                      "type": "string",
+                      "description": "Fecha ISO 8601 en que la API la recibió"
+                    },
+                    "registradaPor": {
+                      "type": "string",
+                      "description": "Identidad del token que la envió"
+                    }
+                  },
+                  "required": [
+                    "clave",
+                    "tipo",
+                    "ambiente",
+                    "resultado",
+                    "commit",
+                    "pullRequest",
+                    "lanzadaPor",
+                    "aprobadaPor",
+                    "comentarioAprobacion",
+                    "huellaPlan",
+                    "violaciones",
+                    "recursos",
+                    "url",
+                    "fecha",
                     "id",
                     "registradaEn",
                     "registradaPor"

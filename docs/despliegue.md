@@ -151,32 +151,73 @@ Cómo llega la API a la base:
   cadena lleva `sslmode=require`.
 
 El orden importa: Cloud Run no arranca una revisión que lee un secreto sin
-versiones. Por eso va en tres pasos y `base_api` empieza en `false`:
+versiones. En dev ya está hecho y `base_api` vale `true`. Al recrear el
+ambiente desde cero, pon `base_api = false` en `terraform.tfvars` y sigue estos
+pasos:
 
 1. **Aplicar cambios** con `base_api = false`. Crea el secreto vacío y la
    salida a la VPC; la API sigue en memoria.
 2. Crear la base, el usuario y la conexión. Lo corre alguien con
-   `roles/cloudsql.admin` y permiso de agregar versiones al secreto, desde
-   Cloud Shell. Genera la contraseña, la pone en Cloud SQL y en el secreto, y
-   no la imprime:
+   `roles/cloudsql.admin`, `roles/secretmanager.viewer` y
+   `roles/secretmanager.secretVersionAdder`, desde Cloud Shell. Genera la
+   contraseña, la pone en Cloud SQL y en el secreto, y no la imprime:
 
    ```bash
    scripts/base/preparar_base_api.sh
    ```
 
-3. Un pull request que cambie `base_api` a `true` en
-   `infra/environments/dev/variables.tf`, y **Aplicar cambios**. La revisión
-   nueva de la API arranca con `DATABASE_URL`.
+3. Quitar `base_api = false` de `terraform.tfvars` y **Aplicar cambios**. La
+   revisión nueva de la API arranca con `DATABASE_URL`.
 
 `base_api = true` exige `login_real = true`: la API se niega a arrancar con
 base de datos real y usuarios de demostración (`apps/api/src/config.ts`).
 
-**Lo que este paso no hace.** Conecta la base; que la API **guarde** ahí
-depende de sus repositorios en Postgres (`apps/api/src/repositorios`). Hasta
-entonces, `GET /salud` dice `persistencia: true` porque hay `DATABASE_URL`,
-pero los datos siguen en memoria: no conviene activar `base_api` antes de que
-los repositorios estén listos. Cuando lo estén, se baja `min_instancias` a 0 y
-se puede subir `max_instancias`.
+En dev, `base_api` ya vale `true`. Después del **Aplicar cambios**, correr
+**Desplegar aplicaciones**: la API nueva crea sus tablas al arrancar
+(migraciones) y desde ahí guarda en Cloud SQL. Si la base no respondiera o una
+migración fallara, la revisión nueva no arranca y Cloud Run sigue con la
+anterior. Para comprobarlo: `GET /salud` responde `persistencia: true`, y lo
+que se registre sigue ahí después de un despliegue.
+
+La base arranca vacía, sin datos de ejemplo. Para registrar los hallazgos de
+un veredicto real de la compuerta (el artefacto `veredicto-<PR>` de un PR
+bloqueado):
+
+```bash
+python3 scripts/hallazgos/cargar_veredicto.py veredicto.json --api URL_API --pr 47 --seco
+API_TOKEN=... python3 scripts/hallazgos/cargar_veredicto.py veredicto.json --api URL_API --pr 47
+```
+
+`API_TOKEN` es el token de la sesión de alguien con rol Compliance Lead: en el
+frontend, con la sesión iniciada, herramientas del navegador → Red → cualquier
+petición a la API → cabecera `Authorization`, sin `Bearer `. Vence en una hora
+y no se guarda en ningún archivo. Correrlo dos veces no duplica hallazgos.
+
+### Historial del pipeline
+
+La API guarda cada corrida del pipeline (plan con su veredicto, apply con
+quién lo aprobó, despliegue y drift) en la tabla `ejecuciones`, con
+`POST /api/v1/ejecuciones`. Es lo que un auditor consulta sin ir a GitHub.
+
+El pipeline se identifica con un ID token de Google de `ci-plan` o `ci-apply`
+(`AUTH_SERVICIOS` en Terraform). En un proyecto donde el bootstrap ya corrió,
+falta un permiso por cuenta. Lo da alguien con administración de IAM, una vez:
+
+```bash
+NUMERO=$(gcloud projects describe TU-PROYECTO --format='value(projectNumber)')
+BASE="principalSet://iam.googleapis.com/projects/${NUMERO}/locations/global/workloadIdentityPools/github"
+gcloud iam service-accounts add-iam-policy-binding ci-plan@TU-PROYECTO.iam.gserviceaccount.com \
+  --role=roles/iam.serviceAccountOpenIdTokenCreator --member="${BASE}/attribute.repository/DUENIO/REPO"
+gcloud iam service-accounts add-iam-policy-binding ci-apply@TU-PROYECTO.iam.gserviceaccount.com \
+  --role=roles/iam.serviceAccountOpenIdTokenCreator --member="${BASE}/attribute.environment/dev"
+```
+
+Son los mismos miembros que ya pueden usar cada cuenta. El permiso solo deja
+pedir un token que identifica a la cuenta; no da acceso nuevo en GCP.
+
+**Pendiente:** el paso de los workflows que manda cada corrida. Toca
+`plan.yml`, `drift.yml`, `apply.yml` y `desplegar.yml`, y se agrega después de
+los avisos a Slack para no editar los mismos archivos a la vez.
 
 **Cambiar la contraseña:** `scripts/base/preparar_base_api.sh --rotar` y luego
 **Desplegar aplicaciones**, para que la API tome la versión nueva. Entre los

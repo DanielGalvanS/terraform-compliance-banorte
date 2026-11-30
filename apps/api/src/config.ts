@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { leerServicios } from './auth/verificador.ts'
 
 /**
  * Configuración del proceso. Se valida al arrancar: un servicio que arranca
@@ -42,6 +43,15 @@ const esquema = z.object({
   AUTH_JWKS_URL: z.url().optional(),
   AUTH_EMISOR: z.string().optional(),
   AUTH_AUDIENCIA: z.string().optional(),
+  /**
+   * Cuentas de servicio de Google que pueden llamar a la API, y con qué rol:
+   * `correo=Pipeline,correo=Agente`. Se identifican con un ID token de Google
+   * (en GitHub Actions, por Workload Identity Federation). Sin esta variable,
+   * ninguna cuenta de servicio entra.
+   */
+  AUTH_SERVICIOS: z.string().optional(),
+  /** La audiencia que deben traer esos tokens: un token para otro servicio no sirve aquí. */
+  AUTH_SERVICIOS_AUDIENCIA: z.string().min(1).default('compliance-ops-api'),
 }).superRefine((c, contexto) => {
   // Los usuarios de demostración aceptan una contraseña conocida. Junto a
   // datos reales serían una puerta abierta, así que esa combinación no arranca.
@@ -51,6 +61,13 @@ const esquema = z.object({
       path: ['AUTH_MODO'],
       message: 'El modo local no se permite con base de datos real; usa AUTH_MODO=jwks',
     })
+  }
+  if (c.AUTH_SERVICIOS !== undefined) {
+    try {
+      leerServicios(c.AUTH_SERVICIOS)
+    } catch (error) {
+      contexto.addIssue({ code: 'custom', path: ['AUTH_SERVICIOS'], message: (error as Error).message })
+    }
   }
   if (c.AUTH_MODO === 'jwks') {
     for (const campo of ['AUTH_JWKS_URL', 'AUTH_EMISOR', 'AUTH_AUDIENCIA'] as const) {

@@ -19,16 +19,36 @@ Copiarlo a la base habría sido más cómodo de consultar y habría acabado
 discrepando: la API mostraría controles que ya no bloquean, o al revés. La
 fuente de verdad es el archivo que firma Cumplimiento en el Gate 1.
 
-## Todavía no hay base de datos
+## Base de datos
 
-`db/esquema.ts` define las diez tablas con Drizzle. Cloud SQL existe en `dev`,
-pero la API todavía no se conecta: los hallazgos, excepciones y decisiones
-viven en memoria y se pierden al reiniciar.
+Con `DATABASE_URL`, hallazgos, excepciones y decisiones del agente viven en
+Postgres (Cloud SQL en `dev`); sin ella, en memoria con datos de ejemplo, que
+es como corre en local y en las pruebas. Las rutas no saben cuál usan: las dos
+versiones cumplen el mismo contrato, y `test/repositorios.test.ts` corre las
+mismas pruebas contra ambas.
 
-`GET /salud` lo dice sin rodeos: `persistencia: false` significa que lo que
-sirve la API son datos de ejemplo. La evidencia puede ir al bucket aunque no
-haya base: ver «Evidencia». Conectar Postgres es añadir una
-implementación de `HallazgosRepositorio`; las rutas no cambian.
+- **Esquema:** `src/db/esquema.ts` (Drizzle) y `src/db/migraciones/*.sql`, que
+  deben coincidir. Solo lo que la API guarda; el catálogo sigue en
+  `mappings.yaml` y la evidencia en el bucket.
+- **Migraciones:** se aplican al arrancar, en orden y una sola vez, con un
+  candado para que dos instancias no migren a la vez. Una migración aplicada
+  no se edita: la API se niega a arrancar si detecta que cambió. Un cambio va
+  en un archivo nuevo.
+- **Sin datos de ejemplo.** Con base real, la API arranca vacía: lo que se ve
+  es la postura real. Los hallazgos llegan por `POST /hallazgos`; para cargar
+  los de un veredicto real de la compuerta, ver
+  `scripts/hallazgos/cargar_veredicto.py` (docs/despliegue.md, paso 6).
+- **Si la base no responde al arrancar**, la API no arranca y Cloud Run sigue
+  con la revisión anterior.
+
+`GET /salud` dice `persistencia: true` cuando hay base.
+
+Para correr las pruebas de Postgres en local hace falta una base que se pueda
+borrar entera:
+
+```bash
+PRUEBAS_DATABASE_URL=postgres://postgres@127.0.0.1:5432/pruebas npm test --workspace @compliance-ops/api
+```
 
 ## Idempotencia
 
@@ -65,6 +85,9 @@ de incumplimientos que luego se reporta al auditor.
 | POST | `/api/v1/decisiones` | El agente registra la decisión de una ejecución; solo rol Agente |
 | GET | `/api/v1/decisiones` | Decisiones del agente; filtra por `?ejecucionId=` y `?estado=` |
 | GET | `/api/v1/decisiones/:id` | Una decisión |
+| POST | `/api/v1/ejecuciones` | El pipeline registra una corrida (plan, apply, despliegue o drift); idempotente por `clave`; solo rol Pipeline |
+| GET | `/api/v1/ejecuciones` | Corridas del pipeline, la más reciente primero; filtra por `?tipo=`, `?resultado=`, `?ambiente=` y `?pullRequest=` |
+| GET | `/api/v1/ejecuciones/:id` | Una corrida |
 
 Las aprobaciones de despliegue no pasan por la API: viven en el environment
 `dev` de GitHub (decisión 11 de `docs/decisiones.md`).
@@ -265,6 +288,7 @@ La tabla vive en `src/model/permisos.ts`:
 | Cambiar estado de hallazgo | ✓ | ✓ | ✓ | | | |
 | Registrar hallazgo | ✓ | | | | | ✓ |
 | Registrar decisión del agente | | | | | ✓ | |
+| Registrar corrida del pipeline | | | | | | ✓ |
 
 - El **Auditor solo lee**: si pudiera cambiar algo, dejaría de ser
   independiente de lo que audita.
@@ -293,9 +317,26 @@ pregunta ahí qué puede mostrar.
 En dev, la API pasa a `jwks` con `login_real = true` en Terraform. El orden
 para hacerlo sin dejar a nadie fuera está en `docs/despliegue.md` («Paso 5»).
 
-**Pendiente:** el agente y el pipeline todavía no llaman a la API desplegada.
-Cuando lo hagan, sus tokens serán los de su cuenta de servicio (de Google, sin
-claim `rol`) y habrá que mapear cada cuenta a su rol.
+### Cuentas de servicio
+
+El pipeline se identifica con un **ID token de Google de su cuenta de
+servicio** (`ci-plan`, `ci-apply`), que GitHub Actions obtiene por Workload
+Identity Federation: sin llaves, sin contraseñas y con una hora de vida. Se
+acepta junto al modo `jwks` o `local`; cada token vale solo con su emisor.
+
+- `AUTH_SERVICIOS` lista las cuentas y su rol: `correo=Pipeline,correo=Agente`.
+  Solo esos dos roles: una máquina nunca decide excepciones ni cambia estados.
+  El rol lo pone la lista, no el token. Sin la variable, ninguna cuenta entra.
+- `AUTH_SERVICIOS_AUDIENCIA` (por defecto `compliance-ops-api`): un token
+  emitido para otro servicio no sirve aquí.
+- Para pedir el token, el principal de Workload Identity necesita
+  `roles/iam.serviceAccountOpenIdTokenCreator` sobre la cuenta (lo da
+  `scripts/bootstrap/gcp_pipeline.sh`).
+
+Lo que queda registrado lleva el correo de la cuenta en `registradaPor`. Como
+`ci-plan` la puede usar cualquier pull request del repositorio, una corrida
+registrada por `ci-plan` es informativa; las de apply y despliegue las manda
+`ci-apply`, que solo existe dentro del environment con aprobación.
 
 ### Modo local: usuarios de demostración
 

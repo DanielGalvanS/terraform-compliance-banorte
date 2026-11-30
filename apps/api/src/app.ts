@@ -11,8 +11,16 @@ import {
 } from 'fastify-type-provider-zod'
 import { z } from 'zod'
 import { registrarAutenticacion } from './auth/autorizacion.ts'
-import { verificadorJwks, verificadorLocal, type Verificador } from './auth/verificador.ts'
+import {
+  leerServicios,
+  verificadorCompuesto,
+  verificadorJwks,
+  verificadorLocal,
+  verificadorServicios,
+  type Verificador,
+} from './auth/verificador.ts'
 import type { Config } from './config.ts'
+import { conectar, migrar } from './db/conexion.ts'
 import { almacenGcs, EvidenciaNoDisponible } from './repositorios/almacenObjetos.ts'
 import { cargarCatalogo } from './repositorios/catalogoRepositorio.ts'
 import {
@@ -37,8 +45,19 @@ import {
   hallazgosDeEjemplo,
   recursosDeEjemplo,
 } from './repositorios/semilla.ts'
+import {
+  ejecucionesEnMemoria,
+  ejecucionesEnPostgres,
+  type EjecucionesRepositorio,
+} from './repositorios/ejecucionesRepositorio.ts'
+import {
+  decisionesEnPostgres,
+  excepcionesEnPostgres,
+  hallazgosEnPostgres,
+} from './repositorios/postgres.ts'
 import { rutasCatalogo } from './rutas/catalogo.ts'
 import { rutasDecisiones } from './rutas/decisiones.ts'
+import { rutasEjecuciones } from './rutas/ejecuciones.ts'
 import { rutasEvidencia } from './rutas/evidencia.ts'
 import { rutasExcepciones } from './rutas/excepciones.ts'
 import { rutasRecursos } from './rutas/recursos.ts'
@@ -57,6 +76,7 @@ type Opciones = {
   excepciones?: ExcepcionesRepositorio
   evidencia?: EvidenciaRepositorio
   decisiones?: DecisionesRepositorio
+  ejecuciones?: EjecucionesRepositorio
   verificador?: Verificador
 }
 
@@ -76,15 +96,25 @@ export function secretoLocal(config: Config): string {
 }
 
 function construirVerificador(config: Config, secreto: string): Verificador {
-  if (config.AUTH_MODO === 'jwks') {
-    return verificadorJwks({
-      // cargarConfig ya exige los tres en modo jwks.
-      url: config.AUTH_JWKS_URL!,
-      emisor: config.AUTH_EMISOR!,
-      audiencia: config.AUTH_AUDIENCIA!,
-    })
-  }
-  return verificadorLocal(secreto)
+  const personas =
+    config.AUTH_MODO === 'jwks'
+      ? verificadorJwks({
+          // cargarConfig ya exige los tres en modo jwks.
+          url: config.AUTH_JWKS_URL!,
+          emisor: config.AUTH_EMISOR!,
+          audiencia: config.AUTH_AUDIENCIA!,
+        })
+      : verificadorLocal(secreto)
+  if (config.AUTH_SERVICIOS === undefined) return personas
+  // Personas por su proveedor de identidad; el pipeline por su cuenta de
+  // servicio de Google. Cada uno con su emisor: un token solo vale en uno.
+  return verificadorCompuesto([
+    personas,
+    verificadorServicios({
+      cuentas: leerServicios(config.AUTH_SERVICIOS),
+      audiencia: config.AUTH_SERVICIOS_AUDIENCIA,
+    }),
+  ])
 }
 
 export async function construirApp({
@@ -93,6 +123,7 @@ export async function construirApp({
   excepciones,
   evidencia,
   decisiones,
+  ejecuciones,
   verificador,
 }: Opciones) {
   const app = Fastify({ logger: { level: config.NIVEL_LOG } }).withTypeProvider<ZodTypeProvider>()
@@ -150,8 +181,26 @@ export async function construirApp({
   await app.register(fastifySwaggerUi, { routePrefix: '/documentacion' })
 
   const catalogo = await cargarCatalogo(config.RUTA_CATALOGO)
-  const repositorio = hallazgos ?? repositorioEnMemoria(hallazgosDeEjemplo)
-  const repositorioExcepciones = excepciones ?? excepcionesEnMemoria(excepcionesDeEjemplo)
+
+  // Con DATABASE_URL, hallazgos, excepciones y decisiones viven en Postgres y
+  // la base arranca sin datos de ejemplo: lo que se ve es la postura real. Si
+  // la base no responde o una migración falla, la API no arranca, y Cloud Run
+  // sigue sirviendo la revisión anterior.
+  const base = config.DATABASE_URL === undefined ? undefined : conectar(config.DATABASE_URL)
+  if (base !== undefined) {
+    app.addHook('onClose', () => base.cerrar())
+    const aplicadas = await migrar(base.sql)
+    if (aplicadas.length > 0) app.log.info({ aplicadas }, 'migraciones aplicadas')
+  }
+
+  const repositorio =
+    hallazgos ??
+    (base === undefined ? repositorioEnMemoria(hallazgosDeEjemplo) : hallazgosEnPostgres(base.db))
+  const repositorioExcepciones =
+    excepciones ??
+    (base === undefined
+      ? excepcionesEnMemoria(excepcionesDeEjemplo)
+      : excepcionesEnPostgres(base.db))
   // Sin semilla: la evidencia de ejemplo no probaría nada, y una cadena que
   // empieza vacía es la que se puede verificar desde el primer evento.
   // Con EVIDENCIA_BUCKET, si el bucket no responde al arrancar, la API no
@@ -171,7 +220,11 @@ export async function construirApp({
       'la cadena de evidencia no está íntegra',
     )
   }
-  const repositorioDecisiones = decisiones ?? decisionesEnMemoria()
+  const repositorioDecisiones =
+    decisiones ?? (base === undefined ? decisionesEnMemoria() : decisionesEnPostgres(base.db))
+  // Sin semilla: no hay corridas de ejemplo que valga la pena inventar.
+  const repositorioEjecuciones =
+    ejecuciones ?? (base === undefined ? ejecucionesEnMemoria() : ejecucionesEnPostgres(base.db))
 
   app.get(
     '/salud',
@@ -231,6 +284,7 @@ export async function construirApp({
     ),
     { prefix: PREFIJO },
   )
+  await app.register(rutasEjecuciones(repositorioEjecuciones), { prefix: PREFIJO })
   await app.register(
     rutasRecursos(catalogo, recursosDeEjemplo, repositorio, repositorioExcepciones),
     { prefix: PREFIJO },
