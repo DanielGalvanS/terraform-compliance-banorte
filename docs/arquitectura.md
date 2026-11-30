@@ -54,8 +54,8 @@ pull request
                               └─ comentario en el pull request
                                       │
                                    ¿conforme?
-                                   no → el PR queda bloqueado
-                                   sí → se puede mezclar
+                                   no → check en rojo (*)
+                                   sí → check en verde
                                            │
                                       apply.yml (a mano)
                                            │
@@ -63,6 +63,11 @@ pull request
                                                                  │
                                                         verificación posterior
 ```
+
+(*) El check en rojo solo impide mezclar si `Plan y veredicto del ambiente dev` es un check
+obligatorio en la protección de `main`; esa regla se está configurando ahora
+(ver [compuerta.md](compuerta.md), «Protección de la rama `main`»). Sin ella,
+el workflow informa pero no bloquea.
 
 El apply no vuelve a planear: aplica el archivo de plan que pasó la compuerta,
 y comprueba su huella SHA-256 antes de hacerlo.
@@ -76,15 +81,16 @@ y comprueba su huella SHA-256 antes de hacerlo.
 | Pipeline de validación y compuerta | Listo |
 | Despliegue con aprobación humana | Listo |
 | Ambiente `dev` integrado | Desplegado en GCP |
-| Frontend | En Cloud Run; 7 de 10 pantallas con la API (acceso, dashboard, hallazgos, excepciones, aprobaciones, inventario, evidencia); agente, pipeline y rendimiento con datos de ejemplo |
+| Frontend | En Cloud Run. 10 pantallas: acceso más las 9 rutas de `apps/web/src/app/routes/routes.tsx`. 7 llaman a la API: acceso (`/sesion` o `/yo`), hallazgos, excepciones, aprobaciones, inventario, evidencia y visión general (esta solo en la tarjeta de hallazgos abiertos y la cobertura por marco; el resto de sus tarjetas son de ejemplo). Agente, pipeline y rendimiento leen solo fixtures; rendimiento muestra los resultados medidos del 29 nov 2026 como datos fijos. Cada bloque que no viene de la API lleva la marca «Datos de ejemplo» |
 | API REST | En Cloud Run con Identity Platform; hallazgos, excepciones, decisiones, evidencia en bucket. Datos en memoria: se pierden al reiniciar |
 | Persistencia en PostgreSQL | Pendiente (esquema en `apps/api/src/db`, sin conectar) |
-| Agente de IA | Núcleo en `apps/agent`, probado con modelo falso; no corre en el pipeline porque Vertex pide cuenta de pago |
-| PR de remediación del agente | En `apps/agent` (`--proponer-pr`): plantillas deterministas para CO-NET-01 y CO-TAG-01, probado con git simulado; no corre en el pipeline |
-| Reportes exportables | Pendiente: el botón de la pantalla de evidencia no exporta |
-| Detección de drift programada | Cada hora con `drift.yml` (ver [compuerta.md](compuerta.md)) |
+| Agente de IA | Núcleo en `apps/agent`. Corrió en local con Gemini (llave de AI Studio) sobre los planes de ejemplo el 29 nov 2026; no corre en el pipeline porque Vertex pide cuenta de pago |
+| PR de remediación del agente | Implementado en la CLI del agente (`--proponer-pr`): plantillas deterministas para CO-NET-01 y CO-TAG-01. Se corre en local; no corre en CI |
+| Reportes exportables | Listo: `GET /api/v1/reportes/cumplimiento` (JSON o CSV) y la descarga en la pantalla de evidencia |
+| Análisis estático con Checkov | En `validate.yml`, sobre el HCL de `infra/`; complementa a la compuerta Rego, no la sustituye |
+| Detección de drift programada | `drift.yml`, programado cada hora; GitHub lo ejecuta con retraso, en la práctica cada 5–9 h; se puede lanzar a mano (ver [compuerta.md](compuerta.md)) |
 | Notificación y aprobación por Slack | Pendiente |
-| Escalamiento a tickets de Jira | En la CLI del agente (`--escalar-jira`, `apps/agent/agente/jira.py`), sin duplicar tickets abiertos; no corre en CI porque el pipeline no ejecuta el agente (Vertex pide cuenta de pago) |
+| Escalamiento a tickets de Jira | Implementado en la CLI del agente (`--escalar-jira`, `apps/agent/agente/jira.py`), sin duplicar tickets abiertos. Se corre en local; no corre en CI porque el pipeline no ejecuta el agente |
 
 Con API, la pantalla de aprobaciones muestra las excepciones pendientes y las
 decide de verdad. Sin API (prototipo) muestra «Enviada por Slack» porque dibuja
@@ -121,6 +127,11 @@ Internet
 ```
 
 Son dos instancias porque las pruebas de red con iperf3 necesitan dos extremos.
+
+## Operación
+
+Qué hacer ante drift, una compuerta en error, una falla del agente o un
+break-glass: [runbook.md](runbook.md).
 
 ## Decisiones
 
