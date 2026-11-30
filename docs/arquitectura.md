@@ -91,7 +91,7 @@ y comprueba su huella SHA-256 antes de hacerlo.
 | Detección de drift programada | `drift.yml`, programado cada hora; GitHub lo ejecuta con retraso, en la práctica cada 5–9 h; se puede lanzar a mano (ver [compuerta.md](compuerta.md)) |
 | Notificación a Slack de hallazgos | En `plan.yml` con `.github/actions/notificar-slack`: avisa a `#cmp-hallazgos` cuando la compuerta bloquea o el evaluador falla. Requiere el secret `SLACK_WEBHOOK_HALLAZGOS` |
 | Notificación a Slack de drift | En `drift.yml`: avisa a `#cmp-drift` cuando hay drift o no se pudo comparar, una vez al día mientras sea el mismo problema. Requiere el secret `SLACK_WEBHOOK_DRIFT` |
-| Notificación a Slack de aprobaciones | Pendiente (`#cmp-aprobaciones`) |
+| Notificación a Slack de aprobaciones | Descartada: la pantalla de aprobaciones ya la cubre, y el environment de GitHub avisa por su cuenta. Ver la decisión 22 en [decisiones.md](decisiones.md) |
 | Aprobación desde Slack | Fuera de alcance: exige endpoint público con verificación de firma, y duplicaría la fuente de verdad del environment de GitHub |
 | Escalamiento a tickets de Jira | Implementado en la CLI del agente (`--escalar-jira`, `apps/agent/agente/jira.py`), sin duplicar tickets abiertos. Se corre en local; no corre en CI porque el pipeline no ejecuta el agente |
 
