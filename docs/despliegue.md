@@ -137,8 +137,9 @@ API no le da ningún permiso.
 
 ## Paso 6: base de datos de la API
 
-La API guarda en memoria mientras no reciba `DATABASE_URL`. Cloud SQL ya existe
-(`sql-mdc-dev-01`, solo IP privada); este paso la conecta (DEV-43).
+Sin `DATABASE_URL` la API guarda en memoria. En `dev` ya está conectada a
+Cloud SQL (`sql-mdc-dev-01`, solo IP privada) desde DEV-43; este paso es el que
+hay que repetir al recrear el ambiente.
 
 Cómo llega la API a la base:
 

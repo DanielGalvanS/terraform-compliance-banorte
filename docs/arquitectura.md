@@ -77,7 +77,7 @@ y comprueba su huella SHA-256 antes de hacerlo.
 | Componente | Estado |
 | --- | --- |
 | Módulos de Terraform (11) | Listos y aplicados en `dev` |
-| Catálogo de políticas (8 controles) | Listo, 69 pruebas |
+| Catálogo de políticas (8 controles) | Listo, más de 100 pruebas |
 | Pipeline de validación y compuerta | Listo |
 | Despliegue con aprobación humana | Listo |
 | Ambiente `dev` integrado | Desplegado en GCP |
@@ -89,7 +89,7 @@ y comprueba su huella SHA-256 antes de hacerlo.
 | PR de remediación del agente | Implementado en la CLI del agente (`--proponer-pr`): plantillas deterministas para CO-NET-01 y CO-TAG-01. Se corre en local; no corre en CI |
 | Reportes exportables | Listo: `GET /api/v1/reportes/cumplimiento` (JSON o CSV) y la descarga en la pantalla de evidencia |
 | Análisis estático con Checkov | En `validate.yml`, sobre el HCL de `infra/`; complementa a la compuerta Rego, no la sustituye |
-| Detección de drift programada | `drift.yml`, programado cada hora; GitHub lo ejecuta con retraso, en la práctica cada 5–9 h; se puede lanzar a mano (ver [compuerta.md](compuerta.md)) |
+| Detección de drift programada | `drift.yml`, programado cada hora; GitHub lo ejecuta con retraso, en la práctica cada 5–11 h; se puede lanzar a mano (ver [compuerta.md](compuerta.md)) |
 | Notificación a Slack de hallazgos | En `plan.yml` con `.github/actions/notificar-slack`: avisa a `#cmp-hallazgos` cuando la compuerta bloquea o el evaluador falla. Requiere el secret `SLACK_WEBHOOK_HALLAZGOS` |
 | Notificación a Slack de drift | En `drift.yml`: avisa a `#cmp-drift` cuando hay drift o no se pudo comparar, una vez al día mientras sea el mismo problema. Requiere el secret `SLACK_WEBHOOK_DRIFT` |
 | Notificación a Slack de aprobaciones | Descartada: la pantalla de aprobaciones ya la cubre, y el environment de GitHub avisa por su cuenta. Ver la decisión 22 en [decisiones.md](decisiones.md) |

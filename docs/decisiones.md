@@ -350,10 +350,10 @@ entera hasta que un pull request se bloquea de sorpresa. El tablero no ayuda,
 porque nadie abre una pantalla para vigilar algo que todavía no pasó. Ese sí
 pide un aviso, de un trabajo programado diario.
 
-**Por qué tampoco eso se construyó todavía.** La API guarda en memoria: las
-excepciones se pierden al reiniciar, mucho antes de los 90 días. Un avisador de
-vencimientos encima de eso avisaría de lo que ya no existe, o callaría porque se
-borró. Se hace cuando esté la persistencia en PostgreSQL, no antes.
+**Por qué tampoco eso se construyó todavía.** Cuando se tomó esta decisión la
+API guardaba en memoria y las excepciones se perdían al reiniciar. Desde DEV-43
+persisten en Cloud SQL, así que el avisador de vencimientos ya es viable; queda
+como pendiente, fuera del MVP.
 
 **Lo que no cambia esta decisión:** aprobar desde Slack sigue fuera de alcance,
 por la decisión 11; la aprobación que bloquea vive en el environment de GitHub.
