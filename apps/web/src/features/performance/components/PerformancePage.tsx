@@ -1,48 +1,34 @@
-import { useDisclosure, useToast } from '@/shared/hooks'
-import { Button, PageTitle, Toast } from '@/shared/ui'
+import { Badge, Card, CardHeader, DetailGrid, PageTitle } from '@/shared/ui'
 import { performanceRepository } from '../api/performanceRepository'
-import { useTestRun } from '../hooks/useTestRun'
-import { DestroyEnvironmentModal } from './DestroyEnvironmentModal'
 import { RunResultsCard } from './RunResultsCard'
-import { TestConfigCard } from './TestConfigCard'
 
+/**
+ * Muestra la ejecución real de las pruebas. No lanza pruebas ni destruye el
+ * ambiente: eso se hace con los scripts y el procedimiento de
+ * docs/rendimiento.md, fuera de la pantalla.
+ */
 export function PerformancePage() {
-  const { isRunning, start } = useTestRun()
-  const destroyDialog = useDisclosure()
-  const toast = useToast()
-  const destroyTarget = performanceRepository.getDestroyTarget()
+  const resultados = performanceRepository.getResultadosMedidos()
 
   return (
     <>
       <PageTitle
         eyebrow="VALIDACIÓN TÉCNICA"
         title="Pruebas de rendimiento"
-        description="Mide el ambiente desplegado y compara resultados entre ejecuciones."
-        action={
-          <Button variant="danger" icon="trash" onClick={destroyDialog.open}>
-            Destruir ambiente
-          </Button>
-        }
+        description="Resultados medidos en el ambiente dev con los scripts de scripts/rendimiento."
+        action={<Badge tone="info">Datos fijos · medidos el {resultados.fecha}</Badge>}
       />
       <div className="perf-layout">
-        <TestConfigCard
-          config={performanceRepository.getRunConfig()}
-          isRunning={isRunning}
-          onRun={start}
-        />
-        <RunResultsCard run={performanceRepository.getLatestRun()} isRunning={isRunning} />
+        <Card className="test-config">
+          <CardHeader title="Condiciones" subtitle="Cómo se corrió la medición" />
+          <div className="perf-conditions">
+            <DetailGrid
+              items={resultados.condiciones.map((c) => ({ label: c.label, value: c.value }))}
+            />
+          </div>
+        </Card>
+        <RunResultsCard resultados={resultados} />
       </div>
-      {destroyDialog.isOpen && (
-        <DestroyEnvironmentModal
-          target={destroyTarget}
-          onCancel={destroyDialog.close}
-          onConfirm={() => {
-            destroyDialog.close()
-            toast.show('Destrucción programada. Se requiere aprobación humana final.')
-          }}
-        />
-      )}
-      <Toast message={toast.message} />
     </>
   )
 }

@@ -6,7 +6,8 @@ Google Cloud, con Terraform y un agente de IA.
 Todo cambio de infraestructura entra por pull request. El pipeline genera el
 `terraform plan` en JSON y un motor de políticas lo evalúa contra un catálogo de
 controles mapeado a marcos regulatorios. Si hay una violación crítica o alta, el
-pull request se bloquea.
+check del plan queda en rojo; impide mezclar cuando ese check es obligatorio en
+la protección de `main`.
 
 ## Regla central
 
@@ -32,12 +33,15 @@ docs/          Arquitectura, decisiones y resultados
 | Módulos de Terraform | 11, con `terraform test` en 4 |
 | Catálogo de controles | 8, con 69 pruebas unitarias |
 | Pipeline de validación y compuerta | En cada PR, contra el plan real de `dev` |
+| Análisis estático | Checkov sobre el HCL de `infra/` en `validate.yml` |
 | Despliegue con aprobación humana | `Aplicar cambios` y `Desplegar aplicaciones`, con el environment `dev` |
 | Ambiente `dev` | Desplegado en GCP: red, VMs, Cloud SQL, KMS, Cloud Run |
-| Detección de drift | `drift.yml`, programado cada hora |
-| Frontend | En Cloud Run; 7 de 10 pantallas con la API, el resto con datos de ejemplo |
+| Detección de drift | `drift.yml`: programado cada hora; GitHub lo ejecuta con retraso, en la práctica cada 5–9 h; se puede lanzar a mano |
+| Frontend | En Cloud Run; 10 pantallas (acceso y 9 rutas). 7 llaman a la API (acceso, visión general en parte, hallazgos, excepciones, aprobaciones, inventario, evidencia); agente, pipeline y rendimiento usan datos fijos marcados como «Datos de ejemplo» |
 | API REST | En Cloud Run, login con Identity Platform; guarda en memoria (sin Postgres) |
-| Agente de IA | Núcleo listo y probado con modelo falso; no corre en el pipeline (Vertex requiere cuenta de pago) |
+| Reportes | `GET /api/v1/reportes/cumplimiento` en JSON o CSV, descargable desde la pantalla de evidencia |
+| Agente de IA | Corrió en local con Gemini sobre los planes de ejemplo; no corre en el pipeline (Vertex requiere cuenta de pago) |
+| Escalamiento a Jira y PR de remediación | En la CLI del agente (`--escalar-jira`, `--proponer-pr`); se corren en local, no en CI |
 | Pruebas de rendimiento | Primera ejecución el 29 nov, ver [docs/rendimiento.md](docs/rendimiento.md) |
 
 Lo que queda fuera del MVP está en la tabla de [docs/arquitectura.md](docs/arquitectura.md).
@@ -64,8 +68,9 @@ las convenciones obligatorias.
 
 ## Documentación
 
-Empieza por [docs/arquitectura.md](docs/arquitectura.md). El índice completo
-está en [docs/README.md](docs/README.md).
+Empieza por [docs/arquitectura.md](docs/arquitectura.md). Qué hacer cuando
+algo falla está en [docs/runbook.md](docs/runbook.md). El índice completo está
+en [docs/README.md](docs/README.md).
 
 ## Marcos en alcance
 

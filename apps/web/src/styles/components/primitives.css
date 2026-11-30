@@ -17,6 +17,7 @@ h3 { font-size: 12px; margin-bottom: 10px; }
 .card { background: white; border: 1px solid var(--slate-200); border-radius: 10px; box-shadow: var(--shadow); }
 .card-head { padding: 17px 19px 13px; display: flex; align-items: flex-start; justify-content: space-between; }
 .card-head.compact { padding-bottom: 10px; }
+.card-aside { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
 .tiny-label { color: var(--slate-400); font-size: 8px; letter-spacing: 1px; font-weight: 700; }
 .badge { display: inline-flex; align-items: center; gap: 5px; border-radius: 11px; padding: 4px 8px; font-size: 9px; font-weight: 700; white-space: nowrap; background: var(--slate-100); color: var(--slate-600); }
 .badge-dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
