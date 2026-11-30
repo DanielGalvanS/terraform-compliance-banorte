@@ -4,14 +4,16 @@ name: Plan y veredicto
 # compuerta de políticas. El veredicto se publica como comentario del pull
 # request y se conserva como artefacto de evidencia.
 #
-# Corre en los PR que tocan infra/ o este archivo. Si faltan las variables de
-# GCP (por ejemplo en un fork), el job se salta; la compuerta se sigue
-# demostrando con los planes de ejemplo en policies.yml.
+# "Plan y veredicto del ambiente dev" es un check obligatorio de main. Por eso
+# el workflow corre en TODO PR, sin filtro de rutas: un check obligatorio que
+# no corre deja el PR esperando para siempre. El job "Detectar cambios de
+# infraestructura" decide si hace falta planear; si el PR no toca infra ni
+# políticas, el plan se salta (GitHub cuenta un job saltado como aprobado) y
+# el resumen lo dice. Si faltan las variables de GCP (por ejemplo en un fork),
+# también se salta; la compuerta se sigue demostrando con los planes de
+# ejemplo en policies.yml.
 on:
   pull_request:
-    paths:
-      - 'infra/**'
-      - '.github/workflows/plan.yml'
 
 permissions:
   contents: read
@@ -32,11 +34,58 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Job aparte y no un paso del plan: el plan hace fila en el grupo
+  # terraform-estado-dev-plan, y un PR que solo cambia docs no debe esperar
+  # detrás de planes reales ni arriesgarse a quedar cancelado como "el del
+  # medio" de la fila.
+  cambios:
+    name: Detectar cambios de infraestructura
+    runs-on: ubuntu-24.04
+    outputs:
+      aplica: ${{ steps.detectar.outputs.aplica }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # FALLA CERRADA: solo un "false" explícito salta el plan. Si git falla,
+      # la salida queda vacía y el plan corre.
+      - name: ¿El PR cambia infraestructura o políticas?
+        id: detectar
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          # HEAD es el merge del PR con la base; los tres puntos comparan
+          # contra el ancestro común, es decir, solo lo que trae el PR.
+          archivos="$(git diff --name-only "origin/${BASE_REF}...HEAD")"
+          relevantes="$(grep -E '^(infra/|\.github/workflows/plan\.yml$|\.github/actions/instalar-conftest/)' <<< "${archivos}" || true)"
+          if [ -n "${relevantes}" ]; then
+            echo "aplica=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Se planea dev: el PR cambia infraestructura o políticas"
+              echo ""
+              echo '```'
+              echo "${relevantes}"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "aplica=false" >> "$GITHUB_OUTPUT"
+            echo "### No aplica: el PR no cambia infraestructura ni políticas" >> "$GITHUB_STEP_SUMMARY"
+            echo "No aplica: el PR no cambia infraestructura ni políticas."
+          fi
+
   plan:
     name: Plan y veredicto del ambiente dev
     runs-on: ubuntu-24.04
-    # Sin proveedor de identidad configurado no hay nada que planear.
-    if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+    needs: cambios
+    # Sin proveedor de identidad configurado no hay nada que planear. Tampoco
+    # si el PR no toca infra/ ni políticas. !cancelled() hace que corra aunque
+    # la detección haya fallado: ante la duda, se planea.
+    if: >-
+      !cancelled()
+      && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+      && needs.cambios.outputs.aplica != 'false'
     # Un solo plan a la vez contra el estado de dev, venga del PR que venga.
     # Dos planes simultáneos se pelean por el bloqueo del estado ("Error
     # acquiring the state lock ... 412") y el segundo falla. El grupo de arriba
@@ -134,48 +183,109 @@ jobs:
           terraform plan -out=plan.bin -input=false -no-color -lock-timeout=5m
           terraform show -json plan.bin > plan.json
 
-      - name: Evaluar políticas
-        id: compuerta
+      # Resumen sin valores: dirección, tipo y acciones de cada recurso. Es lo
+      # único del plan que se publica. plan.json y plan.bin traen el estado
+      # previo en claro (llaves de API, certificados, IPs privadas) y el
+      # repositorio es público.
+      - name: Resumir los cambios
+        if: always() && hashFiles(format('infra/environments/{0}/plan.json', env.AMBIENTE)) != ''
         run: |
           set -euo pipefail
-          estado=0
-          infra/pipelines/scripts/policy_check.sh \
-            "infra/environments/${AMBIENTE}/plan.json" veredicto.json || estado=$?
-          echo "estado=${estado}" >> "$GITHUB_OUTPUT"
-          exit "${estado}"
+          jq '[.resource_changes[]? | {address, type, actions: .change.actions}]' \
+            "infra/environments/${AMBIENTE}/plan.json" > cambios.json
+
+      # Se evalúa dos veces el mismo plan.json:
+      #   1. con las políticas y el script del PR;
+      #   2. con las políticas y el script de la rama base (main).
+      # El job falla si CUALQUIERA no es "conforme". Así un PR no puede relajar
+      # las políticas que lo juzgan: si borra o afloja un control, la copia de
+      # main lo sigue aplicando. Endurecer sí funciona, porque las políticas
+      # del PR (más estrictas) también corren. Relajar una política se hace en
+      # un PR que no cambia infraestructura: entra con la aprobación de los
+      # dueños de infra/policies/ (CODEOWNERS) y rige a partir del siguiente.
+      - name: Evaluar políticas
+        id: compuerta
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -uo pipefail
+          plan="infra/environments/${AMBIENTE}/plan.json"
+
+          estado_pr=0
+          infra/pipelines/scripts/policy_check.sh "${plan}" veredicto.json || estado_pr=$?
+
+          # La copia de la base va fuera del workspace para que nada del PR la
+          # pise. Si no se puede preparar, cuenta como error: falla cerrada.
+          estado_base=0
+          base="${RUNNER_TEMP}/politicas-base"
+          if git fetch --no-tags --depth=1 origin \
+               "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}" \
+             && git worktree add --detach "${base}" "origin/${BASE_REF}"; then
+            "${base}/infra/pipelines/scripts/policy_check.sh" "${plan}" veredicto_base.json \
+              || estado_base=$?
+          else
+            echo "::error title=Sin políticas base::No se pudieron obtener las políticas de ${BASE_REF}"
+            estado_base=2
+          fi
+
+          echo "estado_pr=${estado_pr}" >> "$GITHUB_OUTPUT"
+          echo "estado_base=${estado_base}" >> "$GITHUB_OUTPUT"
+          echo "Políticas del PR: código ${estado_pr}. Políticas de ${BASE_REF}: código ${estado_base}."
+          if (( estado_pr != 0 || estado_base != 0 )); then
+            exit 1
+          fi
 
       # El veredicto se publica pase lo que pase: un bloqueo también es
-      # evidencia, y es justo la que el revisor necesita leer.
+      # evidencia, y es justo la que el revisor necesita leer. Si las dos
+      # evaluaciones coinciden se muestra una; si difieren, las dos.
       - name: Comentar el veredicto en el pull request
         if: always() && steps.compuerta.conclusion != 'skipped'
         uses: actions/github-script@v7
+        env:
+          BASE_REF: ${{ github.base_ref }}
         with:
           script: |
             const fs = require('fs')
-            if (!fs.existsSync('veredicto.json')) return
+            const leer = ruta => fs.existsSync(ruta) ? JSON.parse(fs.readFileSync(ruta, 'utf8')) : null
+            const pr = leer('veredicto.json')
+            const base = leer('veredicto_base.json')
+            if (!pr && !base) return
 
-            const veredicto = JSON.parse(fs.readFileSync('veredicto.json', 'utf8'))
             const simbolo = { conforme: '✅', bloqueado: '⛔', error: '⚠️' }
+            const seccion = (titulo, v) => {
+              const detalle = v.violaciones.length
+                ? ['', '| Control | Hallazgo |', '| --- | --- |',
+                   ...v.violaciones.map(x => `| \`${x.control}\` | ${x.mensaje} |`)].join('\n')
+                : ''
+              return [`### ${simbolo[v.resultado] ?? ''} ${titulo}: ${v.resultado}`, '', v.motivo, detalle].join('\n')
+            }
+            const firma = v => JSON.stringify([v.resultado, v.violaciones.map(x => x.mensaje).sort()])
+            const ramaBase = process.env.BASE_REF
 
-            const detalle = veredicto.violaciones.length
-              ? ['', '| Control | Hallazgo |', '| --- | --- |',
-                 ...veredicto.violaciones.map(v => `| \`${v.control}\` | ${v.mensaje} |`)].join('\n')
-              : ''
+            const partes = []
+            if (pr && base && firma(pr) === firma(base)) {
+              partes.push(seccion('Veredicto', pr), '',
+                `<sub>Mismo resultado con las políticas del PR y con las de \`${ramaBase}\`.</sub>`)
+            } else {
+              partes.push(pr ? seccion('Veredicto con las políticas del PR', pr)
+                             : '### ⚠️ Veredicto con las políticas del PR: no se pudo evaluar')
+              partes.push('')
+              partes.push(base ? seccion(`Veredicto con las políticas de \`${ramaBase}\``, base)
+                               : `### ⚠️ Veredicto con las políticas de \`${ramaBase}\`: no se pudo evaluar`)
+              partes.push('', '<sub>El PR pasa solo si las dos evaluaciones son conformes.</sub>')
+            }
+            const ref = pr ?? base
+            partes.push('', `<sub>commit \`${ref.commit.slice(0, 8)}\` · ${ref.fecha}</sub>`)
 
             await github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,
               repo: context.repo.repo,
-              body: [
-                `### ${simbolo[veredicto.resultado] ?? ''} Veredicto: ${veredicto.resultado}`,
-                '',
-                veredicto.motivo,
-                detalle,
-                '',
-                `<sub>commit \`${veredicto.commit.slice(0, 8)}\` · ${veredicto.fecha}</sub>`,
-              ].join('\n'),
+              body: partes.join('\n'),
             })
 
+      # Solo el veredicto y el resumen sin valores. Nunca plan.json ni
+      # plan.bin: el repositorio es público y cualquiera descarga artefactos.
       - name: Publicar evidencia
         if: always()
         uses: actions/upload-artifact@v4
@@ -183,5 +293,7 @@ jobs:
           name: veredicto-${{ github.event.pull_request.number }}
           path: |
             veredicto.json
-            infra/environments/${{ env.AMBIENTE }}/plan.json
+            veredicto_base.json
+            cambios.json
+          if-no-files-found: ignore
           retention-days: 90

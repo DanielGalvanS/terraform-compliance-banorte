@@ -177,14 +177,15 @@ jobs:
               salida.write(f"resultado={resultado}\n")
           PY
 
+      # Solo el reporte, que lleva direcciones y acciones pero ningún valor.
+      # drift.json no se publica: trae el estado en claro (llaves de API,
+      # certificados, IPs privadas) y el repositorio es público.
       - name: Publicar evidencia
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: drift-${{ env.AMBIENTE }}-${{ github.run_id }}
-          path: |
-            drift-reporte.json
-            infra/environments/${{ env.AMBIENTE }}/drift.json
+          path: drift-reporte.json
           if-no-files-found: ignore
           retention-days: 90
 
