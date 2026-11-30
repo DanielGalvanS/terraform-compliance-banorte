@@ -1,4 +1,4 @@
-import { Badge, Card, CardHeader } from '@/shared/ui'
+import { Badge, Card, CardHeader, FuenteDeDatos } from '@/shared/ui'
 import type { FindingsTrend } from '../model'
 
 /** Pixels of bar height per open finding. */
@@ -10,7 +10,12 @@ export function FindingsTrendCard({ trend }: { trend: FindingsTrend }) {
       <CardHeader
         title="Tendencia de hallazgos"
         subtitle="Últimos 30 días"
-        aside={<Badge tone="success">{trend.changeLabel}</Badge>}
+        aside={
+          <span className="card-aside">
+            <FuenteDeDatos fuente="ejemplo" />
+            <Badge tone="success">{trend.changeLabel}</Badge>
+          </span>
+        }
       />
       <div className="trend-number">
         <strong>{trend.openToday}</strong>

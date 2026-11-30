@@ -1,7 +1,11 @@
 import { useNavigation } from '@/shared/navigation'
 import { Button, Card, PageTitle } from '@/shared/ui'
 import { dashboardRepository } from '../api/dashboardRepository'
-import { coberturaComoGrafico, conHallazgosReales } from '../api/resumenAdaptadores'
+import {
+  coberturaComoGrafico,
+  conHallazgosReales,
+  KPIS_DE_LA_API,
+} from '../api/resumenAdaptadores'
 import { useResumen } from '../hooks/useResumen'
 import { AgentActivityCard } from './AgentActivityCard'
 import { CostCard } from './CostCard'
@@ -9,6 +13,8 @@ import { FindingsTrendCard } from './FindingsTrendCard'
 import { FrameworkChart } from './FrameworkChart'
 import { KpiGrid } from './KpiGrid'
 import { PostureBanner } from './PostureBanner'
+
+const SIN_KPIS: ReadonlySet<string> = new Set()
 
 export function DashboardPage() {
   const { navigate } = useNavigation()
@@ -50,7 +56,7 @@ export function DashboardPage() {
         </Card>
       )}
       <PostureBanner posture={dashboardRepository.getPosture()} />
-      <KpiGrid kpis={kpis} />
+      <KpiGrid kpis={kpis} enVivo={enVivo ? KPIS_DE_LA_API : SIN_KPIS} />
       <div className="dashboard-grid">
         <FrameworkChart scores={cobertura} fuente={enVivo ? 'api' : 'ejemplo'} />
         <FindingsTrendCard trend={dashboardRepository.getFindingsTrend()} />

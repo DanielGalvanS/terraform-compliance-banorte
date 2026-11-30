@@ -1,7 +1,13 @@
-import { Card, Icon } from '@/shared/ui'
+import { Card, FuenteDeDatos, Icon } from '@/shared/ui'
 import type { Kpi } from '../model'
 
-export function KpiGrid({ kpis }: { kpis: Kpi[] }) {
+type KpiGridProps = {
+  kpis: Kpi[]
+  /** Ids de las tarjetas cuyas cifras vienen de la API; las demás son de ejemplo. */
+  enVivo: ReadonlySet<string>
+}
+
+export function KpiGrid({ kpis, enVivo }: KpiGridProps) {
   return (
     <div className="kpi-grid">
       {kpis.map((kpi) => (
@@ -32,6 +38,7 @@ export function KpiGrid({ kpis }: { kpis: Kpi[] }) {
               )}
             </small>
           )}
+          <FuenteDeDatos fuente={enVivo.has(kpi.id) ? 'api' : 'ejemplo'} />
         </Card>
       ))}
     </div>

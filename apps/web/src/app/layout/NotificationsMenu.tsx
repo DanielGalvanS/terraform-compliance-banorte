@@ -1,5 +1,5 @@
 import { useDisclosure } from '@/shared/hooks'
-import { Icon } from '@/shared/ui'
+import { FuenteDeDatos, Icon } from '@/shared/ui'
 
 type Notification = {
   id: string
@@ -32,6 +32,8 @@ export function NotificationsMenu() {
       {isOpen && (
         <div className="popover notifications">
           <strong>Notificaciones</strong>
+          {/* No hay servicio de avisos: la lista es fija. */}
+          <FuenteDeDatos fuente="ejemplo" />
           {notifications.map((notification) => (
             <div key={notification.id}>
               <span className={notification.critical ? 'critical-dot' : 'blue-dot'} />

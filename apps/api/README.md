@@ -21,8 +21,9 @@ fuente de verdad es el archivo que firma Cumplimiento en el Gate 1.
 
 ## Todavía no hay base de datos
 
-`db/esquema.ts` define las diez tablas con Drizzle, listas para cuando exista
-el proyecto de GCP. Mientras tanto los hallazgos viven en memoria.
+`db/esquema.ts` define las diez tablas con Drizzle. Cloud SQL existe en `dev`,
+pero la API todavía no se conecta: los hallazgos, excepciones y decisiones
+viven en memoria y se pierden al reiniciar.
 
 `GET /salud` lo dice sin rodeos: `persistencia: false` significa que lo que
 sirve la API son datos de ejemplo. La evidencia puede ir al bucket aunque no
@@ -42,7 +43,9 @@ de incumplimientos que luego se reporta al auditor.
 | Método | Ruta | Para qué |
 | --- | --- | --- |
 | GET | `/salud` | Vida del servicio y si hay persistencia (pública) |
+| GET | `/documentacion` | OpenAPI navegable (pública) |
 | POST | `/api/v1/sesion` | Inicia sesión con un usuario de demostración; solo en modo local (pública) |
+| GET | `/api/v1/yo` | Usuario del token y sus permisos |
 | GET | `/api/v1/resumen` | Cifras de portada |
 | GET | `/api/v1/marcos` | Marcos en alcance |
 | GET | `/api/v1/controles` | Controles y su mapeo; filtra por `?marco=` |
@@ -57,11 +60,14 @@ de incumplimientos que luego se reporta al auditor.
 | POST | `/api/v1/excepciones/:id/rechazar` | La rechaza: pasa a `Rechazada` |
 | POST | `/api/v1/excepciones/:id/revocar` | La revoca: pasa a `Revocada`; solo Compliance Lead |
 | GET | `/api/v1/evidencia` | Registro de evidencia y si la cadena está íntegra; filtra por `?tipo=` y `?objetoId=` |
+| GET | `/api/v1/reportes/cumplimiento` | Reporte para auditoría: hallazgos, cobertura, excepciones y evidencia del periodo; filtra por `?marco=`, `?ambiente=`, `?desde=`, `?hasta=`; `?formato=csv` lo entrega como adjunto |
+| GET | `/api/v1/recursos` | Inventario de recursos con su estado calculado; filtra por `?modulo=`, `?ambiente=` y `?buscar=` |
 | POST | `/api/v1/decisiones` | El agente registra la decisión de una ejecución; solo rol Agente |
 | GET | `/api/v1/decisiones` | Decisiones del agente; filtra por `?ejecucionId=` y `?estado=` |
 | GET | `/api/v1/decisiones/:id` | Una decisión |
 
-Siguen pendientes las aprobaciones de despliegue.
+Las aprobaciones de despliegue no pasan por la API: viven en el environment
+`dev` de GitHub (decisión 11 de `docs/decisiones.md`).
 
 ## Decidir una excepción
 
@@ -232,8 +238,9 @@ transacción.
 
 ### Lo que falta
 
-- Probar contra GCP real: `almacenGcs` se prueba con un cliente falso, porque
-  aún no hay proyecto.
+- Las pruebas de `almacenGcs` usan un cliente falso. En `dev` la API desplegada
+  escribe en el bucket real (`EVIDENCIA_BUCKET` lo fija
+  `infra/environments/dev`).
 - En producción, `bloquear_retencion = true` cuando Cumplimiento confirme el
   plazo. Mientras no se bloquee, la retención la puede acortar un
   administrador.

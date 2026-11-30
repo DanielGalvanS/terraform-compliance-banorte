@@ -45,8 +45,10 @@ skip-check:
   # SSL con certificado de cliente obligatorio. La instancia ya rechaza
   # conexiones sin cifrar (ssl_mode = ENCRYPTED_ONLY) y solo tiene IP privada
   # (CO-DB-01). Exigir certificado de cliente obliga a emitir, distribuir y
-  # rotar certificados para cada cliente (la API, las pruebas); se decide
-  # junto con la conexión de la API a la base.
+  # rotar certificados para cada cliente (la API, las pruebas). Al conectar la
+  # API (DEV-43) se decidió usuario y contraseña sobre TLS: la contraseña vive
+  # en Secret Manager con CMEK y solo app-api la lee (docs/despliegue.md,
+  # paso 6).
   - CKV_GCP_6
   # Última versión mayor de PostgreSQL. Subir de versión mayor es una
   # migración con ventana, no un cambio de una línea; se planea aparte.

@@ -1,4 +1,4 @@
-import { Badge, PageTitle } from '@/shared/ui'
+import { Badge, FuenteDeDatos, PageTitle } from '@/shared/ui'
 import { agentRepository } from '../api/agentRepository'
 import { AutonomyCard } from './AutonomyCard'
 import { DecisionCycleCard } from './DecisionCycleCard'
@@ -15,9 +15,13 @@ export function AgentPage() {
         title="Agente de IA"
         description="Interpreta señales y propone acciones; las políticas deciden, las personas aprueban."
         action={
-          <Badge tone="success">
-            {status.label} · {status.version}
-          </Badge>
+          <>
+            {/* El agente corre en local, no en el pipeline: nada aquí viene de una corrida. */}
+            <FuenteDeDatos fuente="ejemplo" />
+            <Badge tone="success">
+              {status.label} · {status.version}
+            </Badge>
+          </>
         }
       />
       <DecisionCycleCard steps={agentRepository.getCycleSteps()} />

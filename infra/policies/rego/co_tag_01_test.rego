@@ -70,3 +70,27 @@ test_rechaza_repositorio_de_imagenes_sin_etiquetas if {
 	entrada := recurso("google_artifact_registry_repository", {"format": "DOCKER"})
 	count(mensajes_de("CO-TAG-01")) == 1 with input as entrada
 }
+
+# Evasión que la compuerta dejaba pasar (auditoría DEV-41): la clave existe,
+# pero sin valor no identifica a nadie.
+test_rechaza_etiqueta_vacia if {
+	vacias := object.union(etiquetas_completas, {"duenio": "", "centro_costos": "  "})
+	entrada := recurso("google_compute_instance", {"labels": vacias})
+	mensajes := mensajes_de("CO-TAG-01") with input as entrada
+	count(mensajes) == 1
+	contains(mensajes[0], "vacías")
+	contains(mensajes[0], "centro_costos, duenio")
+}
+
+test_rechaza_user_label_vacia_en_sql if {
+	vacias := object.union(etiquetas_completas, {"ambiente": ""})
+	entrada := recurso("google_sql_database_instance", {"settings": [{"user_labels": vacias}]})
+	count(mensajes_de("CO-TAG-01")) == 1 with input as entrada
+}
+
+# Una etiqueta opcional vacía no es asunto de este control.
+test_permite_etiqueta_opcional_vacia if {
+	extra := object.union(etiquetas_completas, {"notas": ""})
+	entrada := recurso("google_compute_instance", {"labels": extra})
+	count(mensajes_de("CO-TAG-01")) == 0 with input as entrada
+}

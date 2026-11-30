@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Button, PageTitle } from '@/shared/ui'
+import { Button, FuenteDeDatos, PageTitle } from '@/shared/ui'
 import { pipelineRepository } from '../api/pipelineRepository'
 import { PipelinePageEmpty } from './PipelinePageEmpty'
 import { PullRequestList } from './PullRequestList'
@@ -27,9 +27,13 @@ export function PipelinePage() {
         title="Pipeline de despliegue"
         description="Validación determinista y supervisión del agente antes de cada cambio."
         action={
-          <Button variant="secondary" icon="external">
-            Abrir en GitHub
-          </Button>
+          <>
+            {/* Los PR y corridas son fijos; no se consulta GitHub. */}
+            <FuenteDeDatos fuente="ejemplo" />
+            <Button variant="secondary" icon="external">
+              Abrir en GitHub
+            </Button>
+          </>
         }
       />
       <div className="pipeline-layout">
