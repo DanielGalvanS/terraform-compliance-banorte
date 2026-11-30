@@ -19,8 +19,14 @@ y, más adelante, el agente para el drift.
   cero sin tráfico, al volver arranca otra vez con los datos de ejemplo.
 - **Privado por defecto.** `publico = true` da `roles/run.invoker` a
   `allUsers` y nada más (decisión 20 de `docs/decisiones.md`).
-- **Sin secretos en `variables_entorno`.** Lo que sea secreto va en Secret
-  Manager.
+- **Sin secretos en `variables_entorno`.** Lo que sea secreto va en
+  `variables_secretas`: Cloud Run lee el valor de Secret Manager al arrancar,
+  con la cuenta del servicio. El valor no pasa por Terraform ni por su estado.
+  Una variable no puede estar en las dos listas.
+- **Salida a la VPC solo si se pide.** Con `salida_vpc`, el servicio entra a
+  la red con *Direct VPC egress* para llegar a lo que solo tiene IP privada
+  (Cloud SQL). Solo el tráfico a rangos privados pasa por la VPC; el resto
+  sale directo, como sin ella. No hace falta un conector de VPC.
 
 ## Uso
 
@@ -37,6 +43,17 @@ module "api" {
 
   variables_entorno = {
     EVIDENCIA_BUCKET = module.logging.bucket
+  }
+
+  # Para llegar a Cloud SQL por IP privada.
+  salida_vpc = {
+    red    = module.red.red_id
+    subred = module.red.subred_id
+  }
+
+  # El valor sale del secreto; la cuenta del servicio debe poder leerlo.
+  variables_secretas = {
+    DATABASE_URL = { secreto = module.secretos.secretos["conexion-base-api"] }
   }
 }
 ```

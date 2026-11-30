@@ -133,6 +133,59 @@ Para comprobarlo: entrar con `aprobador@banorte.mx` y ver que `demo` ya no
 funciona. Un usuario sin rol puede autenticarse en Identity Platform, pero la
 API no le da ningún permiso.
 
+## Paso 6: base de datos de la API
+
+La API guarda en memoria mientras no reciba `DATABASE_URL`. Cloud SQL ya existe
+(`sql-mdc-dev-01`, solo IP privada); este paso la conecta (DEV-43).
+
+Cómo llega la API a la base:
+
+- **Red.** Cloud SQL no tiene IP pública (CO-DB-01). La API entra a la VPC con
+  *Direct VPC egress* (`salida_vpc` en `modules/cloud_run`); solo el tráfico a
+  rangos privados pasa por la VPC.
+- **Credencial.** La cadena de conexión completa vive en el secreto
+  `conexion-base-api`, cifrado con la llave `secretos` y legible solo por
+  `app-api`. Cloud Run la pasa como `DATABASE_URL` al arrancar. No está en el
+  código, ni en el estado de Terraform, ni en la definición del servicio.
+- **Cifrado.** La instancia rechaza conexiones sin TLS (`ENCRYPTED_ONLY`) y la
+  cadena lleva `sslmode=require`.
+
+El orden importa: Cloud Run no arranca una revisión que lee un secreto sin
+versiones. Por eso va en tres pasos y `base_api` empieza en `false`:
+
+1. **Aplicar cambios** con `base_api = false`. Crea el secreto vacío y la
+   salida a la VPC; la API sigue en memoria.
+2. Crear la base, el usuario y la conexión. Lo corre alguien con
+   `roles/cloudsql.admin` y permiso de agregar versiones al secreto, desde
+   Cloud Shell. Genera la contraseña, la pone en Cloud SQL y en el secreto, y
+   no la imprime:
+
+   ```bash
+   scripts/base/preparar_base_api.sh
+   ```
+
+3. Un pull request que cambie `base_api` a `true` en
+   `infra/environments/dev/variables.tf`, y **Aplicar cambios**. La revisión
+   nueva de la API arranca con `DATABASE_URL`.
+
+`base_api = true` exige `login_real = true`: la API se niega a arrancar con
+base de datos real y usuarios de demostración (`apps/api/src/config.ts`).
+
+**Lo que este paso no hace.** Conecta la base; que la API **guarde** ahí
+depende de sus repositorios en Postgres (`apps/api/src/repositorios`). Hasta
+entonces, `GET /salud` dice `persistencia: true` porque hay `DATABASE_URL`,
+pero los datos siguen en memoria: no conviene activar `base_api` antes de que
+los repositorios estén listos. Cuando lo estén, se baja `min_instancias` a 0 y
+se puede subir `max_instancias`.
+
+**Cambiar la contraseña:** `scripts/base/preparar_base_api.sh --rotar` y luego
+**Desplegar aplicaciones**, para que la API tome la versión nueva. Entre los
+dos pasos, las conexiones nuevas de la revisión vieja fallan.
+
+Mientras la API use el usuario que crea `gcloud sql users create`, ese usuario
+pertenece a `cloudsqlsuperuser`. Para producción conviene un usuario dueño solo
+de su base, sin ese rol.
+
 ## Lo que cuesta
 
 No pongo cifras porque los precios cambian y prefiero no inventarlas. Usa la
