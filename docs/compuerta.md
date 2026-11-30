@@ -31,9 +31,9 @@ validación por debajo de los 5 minutos que exige el reto.
 | `policies.yml` | Todo PR | Prueba el catálogo, lo ejerce contra los planes de ejemplo y comprueba que las pantallas concuerdan con él | No |
 | `aplicaciones.yml` | Todo PR | Tipos, pruebas y build del frontend y la API | No |
 | `secretos.yml` | Todo PR | Escaneo de secretos con gitleaks | No |
-| `plan.yml` | Todo PR; planea solo si toca `infra/` o el propio workflow | `terraform plan` real, veredicto con las políticas del PR y las de `main`, y comentario en el PR | Sí |
+| `plan.yml` | Todo PR; planea solo si toca `infra/` o el propio workflow | `terraform plan` real, veredicto con las políticas del PR y las de `main`, comentario en el PR y aviso a Slack | Sí |
 | `apply.yml` | A mano, por ambiente | Plan, aprobación humana y despliegue | Sí |
-| `drift.yml` | Cada hora y a mano | Compara la nube con `main` y falla si no coinciden (drift) | Sí |
+| `drift.yml` | Cada hora y a mano | Compara la nube con `main`, falla si no coinciden (drift) y avisa a Slack | Sí |
 
 `plan.yml` corre en todo PR para poder ser check obligatorio. Su primer job,
 **Detectar cambios de infraestructura**, compara el PR contra la base
@@ -355,6 +355,103 @@ un apply pendiente; contra esos dos protege `-lock-timeout`.
 Si algo da `403`, falta un rol: se agrega en el script, se vuelve a correr y se
 anota aquí.
 
+## Aviso a Slack
+
+### Hallazgos (`#cmp-hallazgos`)
+
+Cuando `plan.yml` termina de evaluar, el paso **Avisar a Slack** publica el
+veredicto en `#cmp-hallazgos`. Solo cuando hay algo que leer:
+
+| Veredicto | ¿Avisa? | Por qué |
+| --- | --- | --- |
+| `bloqueado` | Sí | Hay hallazgos que alguien tiene que corregir o excepcionar |
+| `error` | Sí | El cambio se bloquea por falla segura; hay que revisar el pipeline, no el Terraform |
+| `conforme` | No | Un mensaje verde por cada PR convierte el canal en ruido y deja de leerse |
+
+El mensaje trae la severidad y los marcos de cada hallazgo, que el veredicto no
+guarda: la acción los cruza con `infra/policies/mappings.yaml` usando `conftest
+parse`. Los hallazgos salen ordenados por severidad y se listan los primeros 10;
+el resto queda en el comentario del PR y en la evidencia de la ejecución.
+
+### Drift (`#cmp-drift`)
+
+`drift.yml` avisa cuando la comparación horaria encuentra diferencias, o cuando
+no pudo compararlas. Nunca cuando la nube coincide con `main`.
+
+El mensaje **distingue las dos causas del drift**, que exigen acciones
+distintas:
+
+| Señal en el reporte | Lectura | Qué hacer |
+| --- | --- | --- |
+| Hay recursos en `cambiados_fuera_de_terraform` | Alguien tocó la consola de GCP | Revertir con `Aplicar cambios`, o meter el cambio por PR si era correcto |
+| Hay cambios, pero ninguno cambió fuera | El código va por delante de la nube: un PR de infra fusionado y sin aplicar | Correr `Aplicar cambios` |
+
+Es una orientación, no un veredicto: `resource_drift` también recoge atributos
+que se ignoran a propósito, como la imagen de Cloud Run que mueve el workflow
+`Desplegar aplicaciones`.
+
+#### Por qué no manda 24 mensajes al día
+
+El workflow corre cada hora, así que un drift que nadie resuelve en un día
+serían 24 mensajes idénticos; un canal así deja de leerse, y el aviso deja de
+ser un control. Para evitarlo:
+
+1. `payload.py` calcula una **huella** del problema: el conjunto de recursos y
+   acciones, sin la fecha ni el número de ejecución. La misma avería a
+   distinta hora da la misma huella.
+2. La clave de caché de Actions es `aviso-drift-<ambiente>-<huella>-<día>`.
+   Si la entrada ya existe, no se repite el aviso.
+
+| Situación | Resultado |
+| --- | --- |
+| Mismo drift, mismo día | Silencio |
+| Mismo drift, día nuevo | Un recordatorio |
+| Drift distinto (otro recurso, u otra acción) | Avisa en el momento |
+| Slack falló al enviar | No se guarda el marcador: la corrida siguiente reintenta |
+
+Se usa la caché y no un artefacto porque no hay nada que conservar: es un
+marcador, y perderlo solo provoca un aviso de más.
+
+### Los secrets
+
+Hacen falta **Incoming Webhooks** de Slack en **Settings → Secrets and
+variables → Actions → Secrets**:
+
+| Secret | Canal | Lo usa |
+| --- | --- | --- |
+| `SLACK_WEBHOOK_HALLAZGOS` | `#cmp-hallazgos` | `plan.yml` |
+| `SLACK_WEBHOOK_DRIFT` | `#cmp-drift` | `drift.yml` |
+
+Son dos webhooks porque un Incoming Webhook queda atado al canal donde se
+creó: el campo `channel` del payload lo ignoran los webhooks modernos. Si
+prefieres un solo canal, el mismo valor sirve para los dos secrets.
+
+Es un *secret* y no una variable: la URL del webhook **es** la credencial, y
+cualquiera que la tenga puede publicar en el canal.
+
+Mientras el secret no exista, el paso deja un `::warning` en la ejecución y
+sigue. Es a propósito: la compuerta ya decidió antes de llegar a este paso, y
+un webhook caído no debe volver rojo un PR conforme ni tapar un bloqueo. El
+aviso que no se pudo enviar queda en el resumen de la ejecución, porque un
+mensaje perdido en silencio es un riesgo de cumplimiento por sí mismo.
+
+### Lo que un Incoming Webhook no puede hacer
+
+Un webhook publica mensajes nuevos y nada más. No devuelve el identificador del
+mensaje, así que **no se puede editar un aviso ni responder en su hilo**: cada
+evaluación publica un mensaje nuevo. Un PR que se corrige dos veces deja tres
+mensajes en el canal.
+
+Agrupar por PR en un hilo exige una app de Slack con `chat.postMessage`, un
+token de bot y guardar el `ts` de cada mensaje entre ejecuciones. Queda fuera
+del MVP.
+
+Por el mismo motivo los botones del mensaje son **enlaces** al PR y a la
+ejecución, no acciones de aprobar o rechazar. Los botones interactivos exigen un
+endpoint público con verificación de firma, y aprobar desde Slack dejaría dos
+fuentes de verdad sobre quién autorizó un cambio: la que cuenta es la del
+environment de GitHub (ver [Los environments de GitHub](#los-environments-de-github)).
+
 ## El despliegue: por qué no se vuelve a planear
 
 `apply.yml` tiene dos trabajos. El primero planea y pasa la compuerta; el
@@ -394,6 +491,9 @@ y el reporte queda como artefacto (`drift-reporte.json`, 90 días).
 | ✅ Sin drift | La nube es lo que dice `main` | Nada |
 | ⛔ Drift | Alguien cambió algo a mano, o hay un PR de infra fusionado sin aplicar | Revertir con **Aplicar cambios**, o llevar el cambio a un PR si es correcto |
 | ⚠️ Error | El plan no corrió (por ejemplo, el estado bloqueado por un apply en curso) | Volver a correrlo; no dice nada sobre drift |
+
+El ⛔ y el ⚠️ se avisan en `#cmp-drift`, una vez al día mientras el problema sea
+el mismo; el ✅ no se avisa. Ver [Aviso a Slack](#aviso-a-slack).
 
 Decisiones:
 

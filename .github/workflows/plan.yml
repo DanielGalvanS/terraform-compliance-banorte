@@ -284,6 +284,24 @@ jobs:
               body: partes.join('\n'),
             })
 
+      # Avisa al canal de hallazgos cuando la compuerta bloquea o el
+      # evaluador falla. Nunca cuando el cambio es conforme: un verde por PR
+      # convierte el canal en ruido y deja de leerse.
+      #
+      # Sin el secret configurado el paso deja un ::warning y sigue: la
+      # compuerta ya decidió antes de llegar aquí, y un webhook caído no debe
+      # volver rojo un PR conforme ni tapar un bloqueo.
+      - name: Avisar a Slack
+        if: always() && steps.compuerta.conclusion != 'skipped'
+        uses: ./.github/actions/notificar-slack
+        with:
+          webhook: ${{ secrets.SLACK_WEBHOOK_HALLAZGOS }}
+          veredicto: veredicto.json
+          ambiente: ${{ env.AMBIENTE }}
+          url_pr: ${{ github.event.pull_request.html_url }}
+          titulo_pr: ${{ github.event.pull_request.title }}
+          url_ejecucion: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
       # Solo el veredicto y el resumen sin valores. Nunca plan.json ni
       # plan.bin: el repositorio es público y cualquiera descarga artefactos.
       - name: Publicar evidencia

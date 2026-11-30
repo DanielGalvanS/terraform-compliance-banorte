@@ -1,0 +1,157 @@
+name: Notificar a Slack
+description: >-
+  Publica el veredicto de la compuerta en Slack mediante un Incoming Webhook.
+  Nunca falla el job que la invoca.
+
+# POR QUÉ NO FALLA NUNCA
+# El aviso no es un control: es un canal. Si Slack está caído y esta acción
+# fallara, un veredicto conforme se volvería un PR rojo, y la gente aprendería
+# a ignorar los rojos. El bloqueo ya lo decide policy_check.sh con su código de
+# salida, antes de llegar aquí.
+#
+# A cambio, un fallo al enviar deja un ::warning en la ejecución y una nota en
+# el resumen: un aviso que se pierde en silencio es un riesgo de cumplimiento
+# por sí mismo, porque nadie se entera de que nadie se enteró.
+
+inputs:
+  webhook:
+    description: >-
+      URL del Incoming Webhook de Slack. Debe venir de un secret del
+      repositorio, nunca de una variable ni escrita en el workflow.
+    required: true
+  tipo:
+    description: >-
+      Qué se está avisando: `veredicto` (la compuerta, de policy_check.sh) o
+      `drift` (la comparación horaria, de drift.yml). Cambia el mensaje y la
+      forma de calcular la huella.
+    required: false
+    default: veredicto
+  veredicto:
+    description: >-
+      Ruta del reporte a avisar: el veredicto de policy_check.sh, o
+      drift-reporte.json cuando `tipo` es `drift`.
+    required: false
+    default: veredicto.json
+  catalogo:
+    description: Catálogo de controles, para añadir severidad y marcos.
+    required: false
+    default: infra/policies/mappings.yaml
+  ambiente:
+    description: Ambiente evaluado, para el encabezado del mensaje.
+    required: false
+    default: dev
+  canal:
+    description: >-
+      Canal de destino. Solo tiene efecto en webhooks que lo permiten; los
+      webhooks modernos están atados a un canal fijo y lo ignoran.
+    required: false
+    default: ''
+  url_pr:
+    description: Enlace al pull request.
+    required: false
+    default: ''
+  titulo_pr:
+    description: Título del pull request.
+    required: false
+    default: ''
+  url_ejecucion:
+    description: Enlace a la ejecución de GitHub Actions.
+    required: false
+    default: ''
+  notificar_conforme:
+    description: >-
+      Enviar también cuando no hay nada que reportar (`conforme` o
+      `sin_drift`). En falso (lo recomendable) el canal solo recibe bloqueos,
+      drift y errores: un canal con un mensaje verde por cada PR —o cada hora,
+      en el caso del drift— deja de leerse.
+    required: false
+    default: 'false'
+
+outputs:
+  enviado:
+    description: '"si" cuando Slack aceptó el mensaje; "no" en cualquier otro caso.'
+    value: ${{ steps.enviar.outputs.enviado }}
+  huella:
+    description: >-
+      Identificador del problema reportado, estable entre ejecuciones. Sirve
+      para no repetir el mismo aviso: ver el dedup de drift.yml.
+    value: ${{ steps.enviar.outputs.huella }}
+
+runs:
+  using: composite
+  steps:
+    - name: Construir y enviar el aviso
+      id: enviar
+      shell: bash
+      env:
+        # El webhook va por env y no interpolado en el comando: así no aparece
+        # en la traza de `set -x` ni en un mensaje de error de curl.
+        WEBHOOK: ${{ inputs.webhook }}
+        TIPO: ${{ inputs.tipo }}
+        VEREDICTO: ${{ inputs.veredicto }}
+        CATALOGO: ${{ inputs.catalogo }}
+        AMBIENTE: ${{ inputs.ambiente }}
+        CANAL: ${{ inputs.canal }}
+        URL_PR: ${{ inputs.url_pr }}
+        TITULO_PR: ${{ inputs.titulo_pr }}
+        URL_EJECUCION: ${{ inputs.url_ejecucion }}
+        NOTIFICAR_CONFORME: ${{ inputs.notificar_conforme }}
+      run: |
+        set -uo pipefail
+
+        # La salida se escribe una sola vez, en el camino que corresponda: con
+        # la clave repetida GitHub se queda con el último valor, y depender de
+        # eso es frágil.
+        aviso() {
+          echo "::warning title=Aviso de Slack no enviado::$1"
+          echo "⚠️ No se pudo avisar a Slack: $1" >> "$GITHUB_STEP_SUMMARY"
+          echo "enviado=no" >> "$GITHUB_OUTPUT"
+          exit 0
+        }
+
+        [ -n "${WEBHOOK}" ] || aviso "falta el secret del webhook. Ver docs/compuerta.md"
+        [ -f "${VEREDICTO}" ] || aviso "no existe el veredicto ${VEREDICTO}"
+
+        carga="$(mktemp)"
+        salida=""
+        if ! salida="$(python3 "${GITHUB_ACTION_PATH}/payload.py" \
+              "${VEREDICTO}" "${CATALOGO}" "${carga}" 2>&1)"; then
+          aviso "no se pudo construir el mensaje: ${salida}"
+        fi
+
+        # Se busca la línea, no se recorta el principio: payload.py puede
+        # haber escrito antes algo en stderr (lo captura el 2>&1 de arriba) y
+        # entonces el prefijo no estaría al inicio.
+        resultado="$(printf '%s\n' "${salida}" | sed -n 's/^resultado=//p' | tail -1)"
+        [ -n "${resultado}" ] || aviso "payload.py no informó el resultado: ${salida}"
+
+        # La huella sale siempre, incluso cuando no se envía: quien invoca la
+        # necesita para el dedup antes de saber si hubo mensaje.
+        huella="$(printf '%s\n' "${salida}" | sed -n 's/^huella=//p' | tail -1)"
+        echo "huella=${huella}" >> "$GITHUB_OUTPUT"
+
+        # conforme (compuerta) y sin_drift (drift) son el mismo caso: no hay
+        # nada que contar.
+        case "${resultado}" in
+          conforme|sin_drift)
+            if [ "${NOTIFICAR_CONFORME}" != "true" ]; then
+              echo "Resultado ${resultado}: no se avisa (notificar_conforme=false)."
+              echo "enviado=no" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            ;;
+        esac
+
+        # --fail-with-body para poder leer la queja de Slack ("invalid_payload",
+        # "channel_not_found") en vez de un código a secas. La respuesta se
+        # imprime, nunca la URL.
+        respuesta=""
+        if ! respuesta="$(curl --silent --show-error --fail-with-body \
+              --max-time 20 --retry 2 --retry-connrefused \
+              -X POST -H 'Content-Type: application/json' \
+              --data-binary "@${carga}" "${WEBHOOK}" 2>&1)"; then
+          aviso "Slack respondió: ${respuesta:-sin respuesta}"
+        fi
+
+        echo "enviado=si" >> "$GITHUB_OUTPUT"
+        echo "Aviso enviado a Slack (resultado: ${resultado})."

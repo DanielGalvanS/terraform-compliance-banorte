@@ -177,6 +177,67 @@ jobs:
               salida.write(f"resultado={resultado}\n")
           PY
 
+      # EL RUIDO ES EL ENEMIGO DEL CANAL
+      # Este workflow corre cada hora. Un drift que nadie resuelve en un día
+      # son 24 mensajes idénticos en Slack, y un canal así deja de leerse: el
+      # ruido no es una molestia, es lo que rompe el aviso como control.
+      #
+      # La huella resume QUÉ está mal (el conjunto de recursos y acciones), sin
+      # la fecha ni el número de ejecución. La clave de caché le añade el día:
+      #
+      #   - mismo problema, mismo día  -> hay entrada, no se repite el aviso
+      #   - mismo problema, día nuevo  -> no hay entrada, recuerda una vez
+      #   - problema distinto          -> huella distinta, avisa en el momento
+      #
+      # Se usa la caché y no un artefacto porque no hace falta conservarla: es
+      # un marcador, y perderlo solo provoca un aviso de más.
+      - name: Huella del problema
+        id: huella
+        if: always() && steps.reporte.conclusion == 'success'
+        run: |
+          set -uo pipefail
+          salida="$(python3 .github/actions/notificar-slack/payload.py \
+            drift-reporte.json infra/policies/mappings.yaml /dev/null 2>&1)" || {
+              echo "::warning title=Huella no calculada::${salida}"
+              exit 0
+            }
+          echo "valor=$(printf '%s\n' "${salida}" | sed -n 's/^huella=//p' | tail -1)" >> "$GITHUB_OUTPUT"
+          echo "dia=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+          # El contenido no se lee nunca: lo que importa es que la clave de
+          # caché exista. Pero el archivo tiene que existir para guardarla.
+          echo "avisado en la ejecución ${GITHUB_RUN_ID}" > .aviso-drift
+        env:
+          TIPO: drift
+
+      - name: Buscar si ya se avisó de esto hoy
+        id: marcador
+        if: always() && steps.huella.outputs.valor != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: .aviso-drift
+          key: aviso-drift-${{ env.AMBIENTE }}-${{ steps.huella.outputs.valor }}-${{ steps.huella.outputs.dia }}
+          lookup-only: true
+
+      - name: Avisar a Slack
+        id: avisar
+        if: always() && steps.huella.outputs.valor != '' && steps.marcador.outputs.cache-hit != 'true'
+        uses: ./.github/actions/notificar-slack
+        with:
+          tipo: drift
+          webhook: ${{ secrets.SLACK_WEBHOOK_DRIFT }}
+          veredicto: drift-reporte.json
+          ambiente: ${{ env.AMBIENTE }}
+          url_ejecucion: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+      # Solo si el mensaje salió de verdad: si Slack falló, no se deja el
+      # marcador, y la corrida siguiente lo vuelve a intentar.
+      - name: Recordar que ya se avisó
+        if: always() && steps.avisar.outputs.enviado == 'si'
+        uses: actions/cache/save@v4
+        with:
+          path: .aviso-drift
+          key: aviso-drift-${{ env.AMBIENTE }}-${{ steps.huella.outputs.valor }}-${{ steps.huella.outputs.dia }}
+
       # Solo el reporte, que lleva direcciones y acciones pero ningún valor.
       # drift.json no se publica: trae el estado en claro (llaves de API,
       # certificados, IPs privadas) y el repositorio es público.

@@ -89,14 +89,22 @@ y comprueba su huella SHA-256 antes de hacerlo.
 | Reportes exportables | Listo: `GET /api/v1/reportes/cumplimiento` (JSON o CSV) y la descarga en la pantalla de evidencia |
 | Análisis estático con Checkov | En `validate.yml`, sobre el HCL de `infra/`; complementa a la compuerta Rego, no la sustituye |
 | Detección de drift programada | `drift.yml`, programado cada hora; GitHub lo ejecuta con retraso, en la práctica cada 5–9 h; se puede lanzar a mano (ver [compuerta.md](compuerta.md)) |
-| Notificación y aprobación por Slack | Pendiente |
+| Notificación a Slack de hallazgos | En `plan.yml` con `.github/actions/notificar-slack`: avisa a `#cmp-hallazgos` cuando la compuerta bloquea o el evaluador falla. Requiere el secret `SLACK_WEBHOOK_HALLAZGOS` |
+| Notificación a Slack de drift | En `drift.yml`: avisa a `#cmp-drift` cuando hay drift o no se pudo comparar, una vez al día mientras sea el mismo problema. Requiere el secret `SLACK_WEBHOOK_DRIFT` |
+| Notificación a Slack de aprobaciones | Pendiente (`#cmp-aprobaciones`) |
+| Aprobación desde Slack | Fuera de alcance: exige endpoint público con verificación de firma, y duplicaría la fuente de verdad del environment de GitHub |
 | Escalamiento a tickets de Jira | Implementado en la CLI del agente (`--escalar-jira`, `apps/agent/agente/jira.py`), sin duplicar tickets abiertos. Se corre en local; no corre en CI porque el pipeline no ejecuta el agente |
 
 Con API, la pantalla de aprobaciones muestra las excepciones pendientes y las
 decide de verdad. Sin API (prototipo) muestra «Enviada por Slack» porque dibuja
-el flujo que se pretende. **No existe ninguna integración con Slack**: ni webhook ni cliente. Jira solo se usa desde la CLI del agente (`--escalar-jira`), fuera del pipeline. La
-aprobación que de verdad bloquea un despliegue vive en el environment de
-GitHub.
+el flujo que se pretende. La integración con Slack avisa de **hallazgos y drift**: `plan.yml` escribe en
+`#cmp-hallazgos` cuando la compuerta bloquea o el evaluador falla, y `drift.yml` en
+`#cmp-drift` cuando la nube deja de coincidir con `main` (ver
+[compuerta.md](compuerta.md)). **Nada de Slack aprueba nada**: no hay botones
+interactivos, y el aviso de las excepciones sigue pendiente, así que esa pantalla
+todavía dibuja un flujo que no ocurre. Jira solo se usa desde la CLI del agente
+(`--escalar-jira`), fuera del pipeline. La aprobación que de verdad bloquea un
+despliegue vive en el environment de GitHub.
 
 El reto admite Slack o Teams; el equipo eligió **solo Slack**, para no sostener
 dos canales de aviso que haya que mantener sincronizados.
