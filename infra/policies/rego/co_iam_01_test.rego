@@ -135,3 +135,71 @@ test_cambiar_una_lista_obliga_a_revisar_la_del_modulo if {
 	count(permisos_excesivos) == 17
 	count(roles_excesivos) == 9
 }
+
+# Evasiones que la compuerta dejaba pasar (auditoría DEV-41).
+
+asignacion_a(tipo, rol, campo, valor) := {"resource_changes": [{
+	"address": sprintf("%s.prueba", [tipo]),
+	"type": tipo,
+	"change": {"actions": ["create"], "after": object.union({"role": rol}, {campo: valor})},
+}]}
+
+test_rechaza_bucket_publico if {
+	entrada := asignacion_a("google_storage_bucket_iam_member", "roles/storage.objectViewer", "member", "allUsers")
+	count(mensajes_de("CO-IAM-01")) == 1 with input as entrada
+}
+
+test_rechaza_binding_para_cualquier_cuenta_de_google if {
+	entrada := asignacion_a(
+		"google_secret_manager_secret_iam_binding", "roles/secretmanager.secretAccessor",
+		"members", ["serviceAccount:app@p.iam.gserviceaccount.com", "allAuthenticatedUsers"],
+	)
+	count(mensajes_de("CO-IAM-01")) == 1 with input as entrada
+}
+
+test_rechaza_rol_publico_a_nivel_de_proyecto if {
+	entrada := asignacion_a("google_project_iam_member", "roles/viewer", "member", "allUsers")
+	count(mensajes_de("CO-IAM-01")) == 1 with input as entrada
+}
+
+# Decisión 20: invocar Cloud Run en dev es público a propósito.
+test_permite_invocar_cloud_run_publico if {
+	entrada := asignacion_a("google_cloud_run_v2_service_iam_member", "roles/run.invoker", "member", "allUsers")
+	count(mensajes_de("CO-IAM-01")) == 0 with input as entrada
+}
+
+# La excepción es solo para invocar: administrar el servicio no es público.
+test_rechaza_otro_rol_publico_en_cloud_run if {
+	entrada := asignacion_a("google_cloud_run_v2_service_iam_member", "roles/run.developer", "member", "allUsers")
+	count(mensajes_de("CO-IAM-01")) == 1 with input as entrada
+}
+
+test_permite_lector_concreto_de_un_bucket if {
+	entrada := asignacion_a("google_storage_bucket_iam_member", "roles/storage.objectViewer", "member", "serviceAccount:a@p.iam.gserviceaccount.com")
+	count(mensajes_de("CO-IAM-01")) == 0 with input as entrada
+}
+
+test_rechaza_suplantacion_por_un_dominio if {
+	entrada := asignacion_a("google_service_account_iam_member", "roles/iam.serviceAccountTokenCreator", "member", "domain:ejemplo.com")
+	count(mensajes_de("CO-IAM-01")) == 1 with input as entrada
+}
+
+test_rechaza_actuar_como_cuenta_para_un_pool_federado if {
+	entrada := asignacion_a(
+		"google_service_account_iam_binding", "roles/iam.serviceAccountUser", "members",
+		["principalSet://iam.googleapis.com/projects/1/locations/global/workloadIdentityPools/p/*"],
+	)
+	count(mensajes_de("CO-IAM-01")) == 1 with input as entrada
+}
+
+test_rechaza_suplantacion_publica_de_cuenta if {
+	entrada := asignacion_a("google_service_account_iam_member", "roles/iam.serviceAccountUser", "member", "allUsers")
+	count(mensajes_de("CO-IAM-01")) == 1 with input as entrada
+}
+
+# Darle a una persona concreta permiso de suplantar una cuenta es el uso
+# normal (apps/agent/README.md lo hace para probar el agente en local).
+test_permite_suplantacion_por_una_persona if {
+	entrada := asignacion_a("google_service_account_iam_member", "roles/iam.serviceAccountTokenCreator", "member", "user:alguien@ejemplo.com")
+	count(mensajes_de("CO-IAM-01")) == 0 with input as entrada
+}
