@@ -74,3 +74,24 @@ variable "login_real" {
   type        = bool
   default     = true
 }
+
+variable "base_api" {
+  description = <<-DESC
+    La API recibe DATABASE_URL desde el secreto conexion-base-api y guarda en
+    Cloud SQL en vez de en memoria.
+
+    Se activa en dos pasos, porque el secreto necesita un valor antes de que
+    Cloud Run lo lea: primero un apply con false (crea el secreto vacío y la
+    salida a la VPC), luego scripts/base/preparar_base_api.sh carga el valor,
+    y después un PR que lo cambia a true. Ver docs/despliegue.md.
+  DESC
+  type        = bool
+  default     = false
+
+  validation {
+    # La API se niega a arrancar con base real y usuarios de demostración
+    # (apps/api/src/config.ts): sería una puerta abierta a datos reales.
+    condition     = !var.base_api || var.login_real
+    error_message = "base_api requiere login_real = true: la API no arranca con base de datos real y usuarios de demostración."
+  }
+}
