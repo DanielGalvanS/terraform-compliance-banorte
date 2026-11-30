@@ -345,8 +345,152 @@ jobs:
           titulo_pr: ${{ github.event.pull_request.title }}
           url_ejecucion: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
 
-      # Solo el veredicto y el resumen sin valores. Nunca plan.json ni
-      # plan.bin: el repositorio es público y cualquiera descarga artefactos.
+      # DESPUÉS DEL VEREDICTO: REGISTRO EN LA API Y AGENTE
+      # Nada de lo que sigue decide: la compuerta ya terminó, con su código de
+      # salida, en el paso "Evaluar políticas". Por eso estos pasos llevan
+      # continue-on-error: si la API no responde o Gemini está saturado, queda
+      # un aviso en la corrida, pero un PR conforme no se vuelve rojo ni uno
+      # bloqueado se vuelve verde.
+      #
+      # La URL sale del estado de Terraform, que este job ya leyó para planear:
+      # así no hay otra variable de GitHub que mantener a mano.
+      - name: URL de la API
+        id: api
+        if: always() && steps.compuerta.conclusion != 'skipped'
+        continue-on-error: true
+        working-directory: infra/environments/${{ env.AMBIENTE }}
+        run: |
+          set -euo pipefail
+          url="$(terraform output -raw url_api)"
+          case "${url}" in
+            https://*) echo "url=${url}" >> "$GITHUB_OUTPUT" ;;
+            *)
+              echo "::warning title=Sin URL de la API::El estado no trae la salida url_api; no se registra la corrida."
+              exit 1
+              ;;
+          esac
+
+      # ID token de Google para ci-plan, con la audiencia de la API. La API lo
+      # acepta con rol Pipeline (AUTH_SERVICIOS): agregar registros, nunca
+      # decidir ni cambiar nada. Vence en una hora y no se guarda en ningún lado.
+      - name: Token para la API (ci-plan, rol Pipeline)
+        id: token_api
+        if: always() && steps.api.outputs.url != ''
+        continue-on-error: true
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT_PLAN }}
+          token_format: id_token
+          id_token_audience: compliance-ops-api
+          id_token_include_email: true
+
+      # Se registra el mismo veredicto que se avisa: el que explica el bloqueo.
+      # La corrida va siempre (conforme, bloqueado o error); los hallazgos solo
+      # cuando hay violaciones. Los dos scripts son idempotentes: volver a
+      # lanzar el job no duplica nada.
+      - name: Registrar la corrida y los hallazgos en la API
+        if: always() && steps.token_api.outputs.id_token != ''
+        continue-on-error: true
+        env:
+          API_TOKEN: ${{ steps.token_api.outputs.id_token }}
+          API: ${{ steps.api.outputs.url }}
+          PR: ${{ github.event.pull_request.number }}
+          ARCHIVO: ${{ steps.aviso.outputs.archivo }}
+        run: |
+          set -uo pipefail
+          archivo="${ARCHIVO:-veredicto.json}"
+          estado=0
+          python3 scripts/hallazgos/registrar_corrida.py "${archivo}" \
+            --api "${API}" --pr "${PR}" || estado=1
+          if [ -f "${archivo}" ]; then
+            python3 scripts/hallazgos/cargar_veredicto.py "${archivo}" \
+              --api "${API}" --pr "${PR}" || estado=1
+          fi
+          if [ "${estado}" -ne 0 ]; then
+            echo "::warning title=Registro en la API::La corrida o sus hallazgos no quedaron en la API. El veredicto no cambia; revisa el log de este paso."
+          fi
+          exit "${estado}"
+
+      # EL AGENTE (RF-08 del reto, DEV-46)
+      # Corre solo cuando la compuerta bloqueó: explica cada violación, la
+      # prioriza y sugiere la remediación en un comentario del PR. No puede
+      # desbloquear nada, porque cuando corre el job ya falló; y si el agente
+      # falla, el PR sigue bloqueado, que es la regla segura.
+      #
+      # Al modelo solo llega la vista saneada del plan (apps/agent/agente/
+      # sanitizar.py): tipos, puertos, rangos y nombres de etiqueta, nunca
+      # valores de secretos ni correos. La llave es de AI Studio y vive en el
+      # secret GOOGLE_API_KEY; sin el secret, el agente no corre y se dice.
+      # Aquí no registra su decisión en la API: ci-plan tiene rol Pipeline, no
+      # Agente, y darle los dos mezclaría quién hace qué.
+      - name: ¿Corre el agente?
+        id: agente_aplica
+        if: always() && steps.aviso.outputs.archivo != ''
+        env:
+          ARCHIVO: ${{ steps.aviso.outputs.archivo }}
+          HAY_LLAVE: ${{ secrets.GOOGLE_API_KEY != '' }}
+        run: |
+          set -uo pipefail
+          resultado="$(jq -r '.resultado // "error"' "${ARCHIVO}" 2>/dev/null || echo error)"
+          if [ "${resultado}" != "bloqueado" ]; then
+            echo "Veredicto ${resultado}: no hay violaciones que explicar; el agente no corre."
+          elif [ "${HAY_LLAVE}" != "true" ]; then
+            echo "::warning title=Agente sin llave::Falta el secret GOOGLE_API_KEY; el agente no corre. El PR sigue bloqueado por la compuerta."
+          else
+            echo "corre=si" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v5
+        if: always() && steps.agente_aplica.outputs.corre == 'si'
+        continue-on-error: true
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: apps/agent/requirements.txt
+
+      - name: Agente — explicar y priorizar las violaciones
+        id: agente
+        if: always() && steps.agente_aplica.outputs.corre == 'si'
+        continue-on-error: true
+        working-directory: apps/agent
+        env:
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          ARCHIVO: ${{ steps.aviso.outputs.archivo }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          set -uo pipefail
+          python -m pip install --disable-pip-version-check --quiet -r requirements.txt
+          python -m agente analizar \
+            --veredicto "${GITHUB_WORKSPACE}/${ARCHIVO}" \
+            --plan "${GITHUB_WORKSPACE}/infra/environments/${AMBIENTE}/plan.json" \
+            --ambiente Dev --origen Plan \
+            --salida "${GITHUB_WORKSPACE}/decision.json" \
+            --comentario "${GITHUB_WORKSPACE}/comentario_agente.md"
+
+      # El comentario se publica también cuando el agente falló: la CLI lo
+      # escribe igual, y que el agente no pudo opinar es algo que el revisor
+      # debe saber.
+      - name: Comentar el análisis del agente
+        if: always() && hashFiles('comentario_agente.md') != ''
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs')
+            const cuerpo = fs.readFileSync('comentario_agente.md', 'utf8').trim()
+            if (!cuerpo) return
+            await github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: cuerpo,
+            })
+
+      # Solo el veredicto, el resumen sin valores y la decisión del agente
+      # (que solo trae lo que ya dice el veredicto más su explicación). Nunca
+      # plan.json ni plan.bin: el repositorio es público y cualquiera descarga
+      # artefactos.
       - name: Publicar evidencia
         if: always()
         uses: actions/upload-artifact@v4
@@ -356,5 +500,6 @@ jobs:
             veredicto.json
             veredicto_base.json
             cambios.json
+            decision.json
           if-no-files-found: ignore
           retention-days: 90

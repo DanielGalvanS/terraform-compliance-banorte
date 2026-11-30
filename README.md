@@ -40,7 +40,7 @@ docs/          Arquitectura, decisiones y resultados
 | Frontend | En Cloud Run; 10 pantallas (acceso y 9 rutas). 7 llaman a la API (acceso, visión general en parte, hallazgos, excepciones, aprobaciones, inventario, evidencia); agente, pipeline y rendimiento usan datos fijos marcados como «Datos de ejemplo» |
 | API REST | En Cloud Run, login con Identity Platform; guarda en memoria (sin Postgres) |
 | Reportes | `GET /api/v1/reportes/cumplimiento` en JSON o CSV, descargable desde la pantalla de evidencia |
-| Agente de IA | Corrió en local con Gemini sobre los planes de ejemplo; no corre en el pipeline (Vertex requiere cuenta de pago) |
+| Agente de IA | En `plan.yml`: cuando la compuerta bloquea, explica y prioriza las violaciones en un comentario del PR (secret `GOOGLE_API_KEY`, llave de AI Studio). No cambia el veredicto |
 | Escalamiento a Jira y PR de remediación | En la CLI del agente (`--escalar-jira`, `--proponer-pr`); se corren en local, no en CI |
 | Pruebas de rendimiento | Primera ejecución el 29 nov, ver [docs/rendimiento.md](docs/rendimiento.md) |
 
