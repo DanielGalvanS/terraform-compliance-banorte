@@ -37,6 +37,21 @@ jobs:
     runs-on: ubuntu-24.04
     # Sin proveedor de identidad configurado no hay nada que planear.
     if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+    # Un solo plan a la vez contra el estado de dev, venga del PR que venga.
+    # Dos planes simultáneos se pelean por el bloqueo del estado ("Error
+    # acquiring the state lock ... 412") y el segundo falla. El grupo de arriba
+    # sigue cancelando los planes viejos de un mismo PR; este pone en fila los
+    # de PR distintos. No se cancela el que está en curso: cortarlo a medias
+    # deja el bloqueo tomado. GitHub guarda un solo pendiente por grupo: si se
+    # juntan tres, el del medio se cancela y basta con volver a lanzarlo.
+    #
+    # Literal y no ${{ env.AMBIENTE }}: el contexto env no existe aquí. Grupo
+    # propio, no el de apply.yml ni el de drift.yml: un plan encolado no debe
+    # cancelar un apply que espera aprobación. Contra ellos protege
+    # -lock-timeout.
+    concurrency:
+      group: terraform-estado-dev-plan
+      cancel-in-progress: false
     # Variables de Terraform. Vienen de las variables de GitHub (no secrets:
     # son identificadores, no credenciales). Las opcionales NO van aquí: ver el
     # paso "Variables opcionales de Terraform".
