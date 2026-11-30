@@ -370,6 +370,11 @@ module "api" {
   # Sin DATABASE_URL todavía: la API guarda hallazgos y excepciones en memoria,
   # y por eso queda en una sola instancia (el valor por defecto del módulo). La
   # evidencia sí va al bucket con retención.
+  #
+  # Y esa instancia queda siempre encendida: si escalara a cero, cada vez que
+  # se apaga se perderían las excepciones y los cambios de estado. Cuesta unos
+  # USD 5–10 al mes; se vuelve a 0 cuando la API tenga Postgres.
+  min_instancias = 1
   variables_entorno = merge(local.autenticacion_api, {
     EVIDENCIA_BUCKET = module.logging.bucket
     # Las dos URLs del frontend: el navegador manda la que se abrió.
