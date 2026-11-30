@@ -80,7 +80,7 @@ y comprueba su huella SHA-256 antes de hacerlo.
 | API REST | En Cloud Run con Identity Platform; hallazgos, excepciones, decisiones, evidencia en bucket. Datos en memoria: se pierden al reiniciar |
 | Persistencia en PostgreSQL | Pendiente (esquema en `apps/api/src/db`, sin conectar) |
 | Agente de IA | Núcleo en `apps/agent`, probado con modelo falso; no corre en el pipeline porque Vertex pide cuenta de pago |
-| PR de remediación del agente | Pendiente |
+| PR de remediación del agente | En `apps/agent` (`--proponer-pr`): plantillas deterministas para CO-NET-01 y CO-TAG-01, probado con git simulado; no corre en el pipeline |
 | Reportes exportables | Pendiente: el botón de la pantalla de evidencia no exporta |
 | Detección de drift programada | Cada hora con `drift.yml` (ver [compuerta.md](compuerta.md)) |
 | Notificación y aprobación por Slack | Pendiente |
