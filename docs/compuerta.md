@@ -27,7 +27,7 @@ validación por debajo de los 5 minutos que exige el reto.
 
 | Workflow | Cuándo | Qué hace | Necesita GCP |
 | --- | --- | --- | --- |
-| `validate.yml` | Todo PR | `terraform fmt` y `validate` | No |
+| `validate.yml` | Todo PR | `terraform fmt`, `validate`, `terraform test` y análisis estático con Checkov | No |
 | `policies.yml` | Todo PR | Prueba el catálogo, lo ejerce contra los planes de ejemplo y comprueba que las pantallas concuerdan con él | No |
 | `aplicaciones.yml` | Todo PR | Tipos, pruebas y build del frontend y la API | No |
 | `secretos.yml` | Todo PR | Escaneo de secretos con gitleaks | No |
@@ -38,6 +38,67 @@ validación por debajo de los 5 minutos que exige el reto.
 `plan.yml` se salta solo mientras no exista la variable
 `GCP_WORKLOAD_IDENTITY_PROVIDER`. Así el repositorio no se llena de ejecuciones
 en rojo antes de tener proyecto.
+
+## Análisis estático con Checkov
+
+El job **Análisis estático (Checkov)** de `validate.yml` lee el HCL de
+`infra/` con [Checkov](https://www.checkov.io/), sin credenciales y sin plan.
+La versión está fija (`CHECKOV_VERSION` en el workflow): una regla nueva de
+Checkov no debe poner un PR en rojo sin que nadie haya cambiado nada.
+
+### Qué agrega a la compuerta Rego
+
+No la sustituye ni la relaja: el bloqueo sigue siendo de `conftest`.
+
+| | Compuerta Rego | Checkov |
+| --- | --- | --- |
+| Qué lee | El `terraform plan` en JSON, con los valores reales | El código HCL, antes de planear |
+| Qué reglas | El catálogo propio (`CO-XX-NN`), atado a los marcos en alcance | Cientos de reglas genéricas de buenas prácticas de GCP |
+| Necesita GCP | Sí para el plan real; no para los planes de ejemplo | No |
+| Cuándo avisa | Cuando el cambio ya se planeó | En cuanto se abre el PR |
+
+Checkov cubre lo que el catálogo no menciona —por ejemplo, la rotación de
+llaves o las banderas de registro de PostgreSQL— y lo hace sin esperar al
+plan. A cambio no ve los valores calculados: por eso tiene falsos positivos
+que la compuerta no tiene.
+
+### Dónde ver los resultados
+
+- En el log del job, en formato de consola.
+- En el artefacto `checkov-<número de PR>` de la ejecución, con
+  `checkov.json` y `checkov.sarif` (este último se puede abrir en cualquier
+  visor SARIF, por ejemplo la extensión *SARIF Viewer* de VS Code).
+
+En local, desde la raíz del repositorio:
+
+```bash
+pip install checkov==3.4.3
+checkov --directory infra --config-file .checkov.yaml --compact
+```
+
+### Las reglas omitidas
+
+Están en `.checkov.yaml`, cada una con su motivo. Al agregarlo, Checkov
+reportaba 16 hallazgos en 72 + 16 comprobaciones; con las omisiones quedan
+72 aprobadas y 0 fallidas. No se cambió ningún recurso desplegado.
+
+| Regla | Qué pide | Por qué se omite |
+| --- | --- | --- |
+| `CKV_GCP_43` | Rotar llaves KMS cada 90 días o menos | Falso positivo: la rotación se calcula con `each.value.rotacion_dias` y Checkov no la evalúa. dev declara 90 días |
+| `CKV2_GCP_18` | La VPC define un firewall | Falso positivo: las reglas viven en el módulo `firewall`, que recibe la red como variable |
+| `CKV2_GCP_4` | Bucket Lock en el bucket de evidencia | Irreversible; apagado en dev y encendido en producción (decisión 6 en `decisiones.md`) |
+| `CKV_GCP_62` | Logs de acceso del bucket | Los accesos ya quedan en los registros de auditoría de acceso a datos |
+| `CKV_GCP_84` | Artifact Registry con llave del cliente | Guarda imágenes de un repositorio público, no datos del cliente; CMEK obliga a recrearlo |
+| `CKV_GCP_6` | SSL con certificado de cliente | Ya se rechaza el tráfico sin cifrar (`ENCRYPTED_ONLY`) y la base solo tiene IP privada; los certificados de cliente se deciden con la conexión de la API |
+| `CKV_GCP_79` | Última versión mayor de PostgreSQL | Subir de versión mayor es una migración aparte |
+| `CKV_GCP_51`, `54`, `108`, `109`, `110`, `111`, `CKV2_GCP_13` | Banderas de registro de PostgreSQL y pgAudit | Cambian la instancia desplegada (pgAudit con reinicio) y algunas registran datos de las consultas. Pendientes de un cambio propio |
+
+Si un motivo deja de ser cierto, la regla se quita de la lista en el mismo PR
+que lo corrige. Una omisión nueva necesita su comentario en `.checkov.yaml` y
+su fila aquí.
+
+La API y el frontend de Cloud Run dan `run.invoker` a `allUsers` por diseño
+(decisión 20); Checkov 3.4.3 no lo marca, así que no hay omisión para eso.
 
 ## Falla segura
 
@@ -84,6 +145,10 @@ exactamente así:
 | `El frontend concuerda con el catálogo` | `policies.yml` |
 | `Tipos, pruebas y build` | `aplicaciones.yml` |
 | `Escaneo del repositorio` | `secretos.yml` |
+
+`Análisis estático (Checkov)` corre en todo PR igual que los demás jobs de
+`validate.yml`, así que puede volverse obligatorio sin dejar PR esperando. Se
+propone agregarlo; lo decide el dueño del repo (ver «Quién cambia la regla»).
 
 `Plan y veredicto del ambiente dev` **no** es obligatorio: necesita GCP y se
 salta mientras no exista el proyecto.
@@ -190,6 +255,12 @@ exacto. GCP solo entrega `ci-apply` a jobs de ese environment, así que sin él
 El job **Plan y veredicto del ambiente dev** deja de saltarse: hace el
 `terraform plan` real, lo somete a la compuerta y comenta el veredicto en el
 PR. Sigue sin ser un check obligatorio de `main`.
+
+Los planes de PR distintos van en fila (grupo de concurrencia
+`terraform-estado-dev-plan`): dos a la vez se pelean por el bloqueo del estado
+y el segundo falla con `Error acquiring the state lock ... 412`. El grupo no es
+el de `apply.yml` ni el de `drift.yml`, para que un plan encolado nunca cancele
+un apply pendiente; contra esos dos protege `-lock-timeout`.
 
 Si algo da `403`, falta un rol: se agrega en el script, se vuelve a correr y se
 anota aquí.
