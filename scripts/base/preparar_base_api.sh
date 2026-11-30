@@ -21,7 +21,8 @@
 #   SECRETO    secreto donde se guarda la conexión (conexion-base-api)
 #
 # Permisos de quien lo corre: roles/cloudsql.admin y
-# roles/secretmanager.secretVersionAdder (o admin) en el proyecto.
+# roles/secretmanager.viewer más roles/secretmanager.secretVersionAdder (o
+# roles/secretmanager.admin) en el proyecto.
 
 set -euo pipefail
 
@@ -52,8 +53,18 @@ g() { gcloud --project="${PROYECTO}" --quiet "$@"; }
 
 # --- Comprobaciones antes de tocar nada ---------------------------------------
 
-g secrets describe "${SECRETO}" >/dev/null 2>&1 ||
-  fallar "no existe el secreto ${SECRETO}. Primero hay que aplicar Terraform (Aplicar cambios) con base_api = false."
+# Sin permiso de lectura, gcloud también falla aquí: se distingue para no
+# mandar a alguien a aplicar Terraform cuando lo que le falta es un rol.
+if ! error_secreto="$(g secrets describe "${SECRETO}" 2>&1 >/dev/null)"; then
+  case "${error_secreto}" in
+    *NOT_FOUND* | *"not found"*)
+      fallar "no existe el secreto ${SECRETO}. Primero hay que aplicar Terraform (Aplicar cambios) con base_api = false." ;;
+    *PERMISSION_DENIED* | *"does not have"* | *"Permission"*)
+      fallar "no tienes permiso para ver el secreto ${SECRETO}. Hacen falta roles/secretmanager.viewer y roles/secretmanager.secretVersionAdder (o roles/secretmanager.admin), además de roles/cloudsql.admin." ;;
+    *)
+      fallar "no se pudo leer el secreto ${SECRETO}: ${error_secreto}" ;;
+  esac
+fi
 
 IP="$(g sql instances describe "${INSTANCIA}" \
   --format='value(ipAddresses[0].ipAddress)' 2>/dev/null)" ||
