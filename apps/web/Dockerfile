@@ -23,11 +23,15 @@ ENV VITE_API_URL=${VITE_API_URL}
 ARG VITE_IDP_API_KEY=""
 ENV VITE_IDP_API_KEY=${VITE_IDP_API_KEY}
 RUN npm run build --workspace compliance-ops-web
+# La CSP solo deja hacer fetch a la API: se le pone su origen (esquema y host).
+COPY apps/web/cabeceras.inc /tmp/cabeceras.inc
+RUN origen="$(printf '%s' "${VITE_API_URL}" | sed -E 's#^(https?://[^/]+).*#\1#')" && \
+    sed "s#__ORIGEN_API__#${origen}#" /tmp/cabeceras.inc > /tmp/cabeceras.final
 
 # nginx sin privilegios: corre como usuario 101 y escucha en 8080, el puerto
 # que espera Cloud Run.
 FROM nginxinc/nginx-unprivileged:1.29-alpine@sha256:0c79d56aee561a1d81c63f00eee5fb5fe29279560cdc55e91425133104c7fbe6
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
-COPY apps/web/cabeceras.inc /etc/nginx/conf.d/cabeceras.inc
+COPY --from=compilacion /tmp/cabeceras.final /etc/nginx/conf.d/cabeceras.inc
 COPY --from=compilacion /app/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080
