@@ -29,18 +29,18 @@ docs/          Arquitectura, decisiones y resultados
 
 | Pieza | Estado |
 | --- | --- |
-| Módulos de Terraform | 8 de 8 |
-| Catálogo de controles | 8, con 32 pruebas unitarias |
-| Pipeline de validación y compuerta | Listo |
-| Despliegue con aprobación humana | Listo |
-| Ambiente `dev` | Integrado |
-| Frontend | Listo, con datos de ejemplo |
-| API REST | Esqueleto, sin base de datos |
-| Agente de IA | Núcleo listo: explica y prioriza; falta integrarlo al pipeline |
+| Módulos de Terraform | 11, con `terraform test` en 4 |
+| Catálogo de controles | 8, con 69 pruebas unitarias |
+| Pipeline de validación y compuerta | En cada PR, contra el plan real de `dev` |
+| Despliegue con aprobación humana | `Aplicar cambios` y `Desplegar aplicaciones`, con el environment `dev` |
+| Ambiente `dev` | Desplegado en GCP: red, VMs, Cloud SQL, KMS, Cloud Run |
+| Detección de drift | `drift.yml`, programado cada hora |
+| Frontend | En Cloud Run; 7 de 10 pantallas con la API, el resto con datos de ejemplo |
+| API REST | En Cloud Run, login con Identity Platform; guarda en memoria (sin Postgres) |
+| Agente de IA | Núcleo listo y probado con modelo falso; no corre en el pipeline (Vertex requiere cuenta de pago) |
+| Pruebas de rendimiento | Primera ejecución el 29 nov, ver [docs/rendimiento.md](docs/rendimiento.md) |
 
-Nada se ha ejecutado todavía contra GCP: no hay proyecto. Los módulos están
-validados sintácticamente, pero su compatibilidad real con la API de Google
-está sin comprobar.
+Lo que queda fuera del MVP está en la tabla de [docs/arquitectura.md](docs/arquitectura.md).
 
 ## Desarrollo
 

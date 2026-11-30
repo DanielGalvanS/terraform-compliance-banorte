@@ -71,21 +71,24 @@ y comprueba su huella SHA-256 antes de hacerlo.
 
 | Componente | Estado |
 | --- | --- |
-| Módulos de Terraform (8) | Listos |
-| Catálogo de políticas (8 controles) | Listo |
+| Módulos de Terraform (11) | Listos y aplicados en `dev` |
+| Catálogo de políticas (8 controles) | Listo, 69 pruebas |
 | Pipeline de validación y compuerta | Listo |
 | Despliegue con aprobación humana | Listo |
-| Ambiente `dev` integrado | Listo |
-| Frontend | Listo; 4 de 9 pantallas conectadas a la API |
-| API REST | Catálogo, hallazgos, resumen, excepciones e inventario, en memoria |
-| Agente de IA | Pendiente |
+| Ambiente `dev` integrado | Desplegado en GCP |
+| Frontend | En Cloud Run; 7 de 10 pantallas con la API (acceso, dashboard, hallazgos, excepciones, aprobaciones, inventario, evidencia); agente, pipeline y rendimiento con datos de ejemplo |
+| API REST | En Cloud Run con Identity Platform; hallazgos, excepciones, decisiones, evidencia en bucket. Datos en memoria: se pierden al reiniciar |
+| Persistencia en PostgreSQL | Pendiente (esquema en `apps/api/src/db`, sin conectar) |
+| Agente de IA | Núcleo en `apps/agent`, probado con modelo falso; no corre en el pipeline porque Vertex pide cuenta de pago |
+| PR de remediación del agente | Pendiente |
+| Reportes exportables | Pendiente: el botón de la pantalla de evidencia no exporta |
 | Detección de drift programada | Cada hora con `drift.yml` (ver [compuerta.md](compuerta.md)) |
 | Notificación y aprobación por Slack | Pendiente |
 | Escalamiento a tickets de Jira | Pendiente |
 
-La pantalla de aprobaciones muestra «Enviada por Slack» porque dibuja el flujo
-que se pretende, igual que el resto del prototipo usa datos de ejemplo. **No
-existe ninguna integración**: ni webhook, ni cliente de Slack, ni de Jira. La
+Con API, la pantalla de aprobaciones muestra las excepciones pendientes y las
+decide de verdad. Sin API (prototipo) muestra «Enviada por Slack» porque dibuja
+el flujo que se pretende. **No existe ninguna integración con Slack ni Jira**: ni webhook, ni cliente de Slack, ni de Jira. La
 aprobación que de verdad bloquea un despliegue vive en el environment de
 GitHub.
 
