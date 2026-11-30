@@ -9,6 +9,7 @@
 | [costos.md](costos.md) | Cuándo se enciende dev, qué cuesta y qué hacer con cada aviso del presupuesto |
 | [casos-de-prueba.md](casos-de-prueba.md) | Dónde se demuestra cada caso del reto |
 | [rendimiento.md](rendimiento.md) | Cómo se miden las pruebas y sus resultados |
+| [conectividad.md](conectividad.md) | Qué tráfico pasa, cuál se bloquea y cómo se comprueba |
 
 La documentación de cada módulo de Terraform vive junto a su código, en
 `infra/modules/<nombre>/README.md`.
