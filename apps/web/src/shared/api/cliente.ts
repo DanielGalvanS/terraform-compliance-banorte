@@ -152,7 +152,12 @@ async function enviar<T>(ruta: string, cuerpo: unknown): Promise<T> {
     const cuerpoError = (await respuesta.json()) as { error: string; motivos: MotivoRechazo[] }
     throw new ErrorValidacion(cuerpoError.error, cuerpoError.motivos)
   }
-  if (!respuesta.ok) throw new ErrorApi(`La API respondió ${respuesta.status}`, respuesta.status)
+  if (!respuesta.ok) {
+    // 403 y 409 traen el motivo en `error` (por ejemplo «ya se decidió»); es
+    // más útil que el número.
+    const detalle = (await respuesta.json().catch(() => null)) as { error?: string } | null
+    throw new ErrorApi(detalle?.error ?? `La API respondió ${respuesta.status}`, respuesta.status)
+  }
   return (await respuesta.json()) as T
 }
 
@@ -163,6 +168,9 @@ export const clienteApi = {
   listarExcepciones: (señal?: AbortSignal) =>
     pedir<RespuestaExcepciones>('/excepciones', señal),
   crearExcepcion: (nueva: NuevaExcepcionApi) => enviar<ExcepcionApi>('/excepciones', nueva),
+  /** Quién decide sale del token; la API impide decidir la solicitud propia. */
+  decidirExcepcion: (id: string, decision: 'aprobar' | 'rechazar', comentario: string) =>
+    enviar<ExcepcionApi>(`/excepciones/${encodeURIComponent(id)}/${decision}`, { comentario }),
   listarRecursos: (señal?: AbortSignal) => pedir<RespuestaRecursos>('/recursos', señal),
   listarEvidencia: (señal?: AbortSignal) =>
     pedir<RespuestaEvidencia>('/evidencia', señal),
