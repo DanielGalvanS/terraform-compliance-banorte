@@ -66,7 +66,11 @@ export function useInventario(): EstadoInventario {
           estado: 'listo',
           recursos: respuesta.recursos.map(desdeApi),
           resumen: resumenDesdeApi(respuesta.resumen),
-          fuente: 'api',
+          // Llega de la API, pero la API todavía sirve recursos de ejemplo
+          // (recursosDeEjemplo en apps/api/src/app.ts), no el estado real de
+          // Terraform. Marcarlo «en vivo» haría pasar datos inventados por
+          // reales.
+          fuente: 'ejemplo',
         })
       })
       .catch((causa: unknown) => {

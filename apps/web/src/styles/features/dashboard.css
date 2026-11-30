@@ -6,7 +6,7 @@
 .status-banner .badge + .badge { margin-left: 0; }
 .kpi > .badge { margin-top: 6px; }
 .pulse { width: 8px; height: 8px; background: var(--green-600); border-radius: 50%; box-shadow: 0 0 0 4px rgba(10,147,96,.13); }
-.kpi-grid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+.kpi-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; }
 .kpi { padding: 15px; min-height: 120px; position: relative; overflow: hidden; }
 .kpi.featured:before { content: ""; position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--blue-600); }
 .kpi-top { color: var(--slate-600); display: flex; justify-content: space-between; min-height: 31px; gap: 5px; font-size: 10px; line-height: 1.3; }
