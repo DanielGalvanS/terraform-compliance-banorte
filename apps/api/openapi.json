@@ -151,7 +151,9 @@
                           "cambiarEstadoHallazgo",
                           "registrarHallazgo",
                           "registrarDecision",
-                          "registrarEjecucion"
+                          "registrarEjecucion",
+                          "lanzarDrift",
+                          "registrarCambioNube"
                         ]
                       }
                     }
@@ -244,7 +246,9 @@
                           "cambiarEstadoHallazgo",
                           "registrarHallazgo",
                           "registrarDecision",
-                          "registrarEjecucion"
+                          "registrarEjecucion",
+                          "lanzarDrift",
+                          "registrarCambioNube"
                         ]
                       }
                     }
@@ -7385,6 +7389,258 @@
             }
           },
           "404": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "detalle": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/eventos-gcp": {
+      "post": {
+        "summary": "Recibe un cambio de GCP hecho fuera del pipeline (Pub/Sub push)",
+        "tags": [
+          "nube"
+        ],
+        "description": "Lo entrega la suscripción push de Pub/Sub con una entrada del audit log. Se registra como hallazgo de origen «Evento», se avisa a Slack y se lanza el drift. Una entrada que no es de auditoría, o un cambio hecho por una cuenta de servicio, se confirma con 200 sin registrar: si respondiera error, Pub/Sub la reintentaría para siempre. Reentregar la misma entrada no duplica el hallazgo.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "message": {
+                    "type": "object",
+                    "properties": {
+                      "data": {
+                        "type": "string",
+                        "description": "La entrada del audit log, en JSON y base64"
+                      },
+                      "messageId": {
+                        "type": "string"
+                      },
+                      "publishTime": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "data",
+                      "messageId"
+                    ]
+                  },
+                  "subscription": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "message",
+                  "subscription"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "registrado": {
+                      "type": "boolean"
+                    },
+                    "hallazgoId": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "motivo": {
+                      "description": "Por qué no se registró, si no se registró",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "registrado",
+                    "hallazgoId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "registrado": {
+                      "type": "boolean"
+                    },
+                    "hallazgoId": {
+                      "nullable": true,
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "motivo": {
+                      "description": "Por qué no se registró, si no se registró",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "registrado",
+                    "hallazgoId"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "detalle": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "detalle": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/drift/lanzar": {
+      "post": {
+        "summary": "Pide a GitHub que corra la revisión de drift ahora",
+        "tags": [
+          "nube"
+        ],
+        "description": "Lo llama Cloud Scheduler cada hora. 202 si GitHub aceptó; 503 si la API no tiene con qué lanzarlo o GitHub no respondió, para que Scheduler lo marque como fallido.",
+        "responses": {
+          "202": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "lanzado": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    }
+                  },
+                  "required": [
+                    "lanzado"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "detalle": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "detalle": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "503": {
             "description": "Default Response",
             "content": {
               "application/json": {

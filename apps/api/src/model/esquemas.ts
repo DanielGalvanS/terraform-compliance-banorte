@@ -37,6 +37,8 @@ export const Accion = z.enum([
   'registrarHallazgo',
   'registrarDecision',
   'registrarEjecucion',
+  'lanzarDrift',
+  'registrarCambioNube',
 ])
 
 /** Quién hace la petición, según el token. Nunca según el cuerpo. */

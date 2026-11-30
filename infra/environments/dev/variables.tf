@@ -94,3 +94,29 @@ variable "base_api" {
     error_message = "base_api requiere login_real = true: la API no arranca con base de datos real y usuarios de demostración."
   }
 }
+
+variable "avisos_slack" {
+  description = <<-DESC
+    La API avisa en Slack (#cmp-drift) de cada cambio hecho a mano en GCP. El
+    secreto slack-webhook-drift necesita un valor antes: Cloud Run no arranca
+    una revisión que lee un secreto vacío. Ver docs/despliegue.md, paso 7.
+  DESC
+  type        = bool
+  default     = false
+}
+
+variable "lanzar_drift" {
+  description = <<-DESC
+    La API lanza drift.yml (al detectar un cambio a mano y cada hora desde
+    Cloud Scheduler). Necesita antes un valor en token-github-drift. Ver
+    docs/despliegue.md, paso 7.
+  DESC
+  type        = bool
+  default     = false
+}
+
+variable "repositorio_github" {
+  description = "Repositorio (dueño/nombre) donde vive drift.yml."
+  type        = string
+  default     = "DanielGalvanS/terraform-compliance-banorte"
+}

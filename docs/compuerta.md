@@ -498,8 +498,22 @@ inmediato y el despliegue se marca como fallido.
 
 ## Drift cada hora
 
-`drift.yml` repite esa misma verificación cada hora (minuto 17) sobre `dev`,
-con `ci-plan`, de solo lectura. Cubre RF-03 del reto. Nunca corrige nada: si
+`drift.yml` repite esa misma verificación cada hora sobre `dev`, con
+`ci-plan`, de solo lectura. Cubre RF-03 del reto.
+
+**Quién lo lanza.** El cron de GitHub se retrasa horas (en la práctica corría
+cada 5 a 9 h), así que la hora la pone **Cloud Scheduler**: cada hora, en el
+minuto 7, le pide a la API que lance `drift.yml` (`modules/eventos`,
+`POST /api/v1/drift/lanzar`). El cron del workflow queda de respaldo. Al
+terminar, la corrida se registra en la API (`/ejecuciones`), para que el
+historial y el tablero sepan cuándo fue la última revisión y qué encontró.
+
+**Cambios a mano, en minutos.** El drift dice qué quedó distinto del código,
+pero no quién lo cambió, y no ve recursos que Terraform no conoce. Eso lo
+cubre el audit log: cada cambio de administración que hace una persona llega
+por Pub/Sub a la API en uno o dos minutos, que lo registra como hallazgo de
+origen «Evento» (quién, qué, sobre qué y cuándo), avisa en `#cmp-drift` y
+lanza el drift para confirmar. Ver `infra/modules/eventos`. Nunca corrige nada: si
 la nube no coincide con `main`, la corrida falla, el resumen lista los recursos
 y el reporte queda como artefacto (`drift-reporte.json`, 90 días).
 

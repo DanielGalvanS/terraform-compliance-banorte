@@ -58,6 +58,13 @@ import {
 import { rutasCatalogo } from './rutas/catalogo.ts'
 import { rutasDecisiones } from './rutas/decisiones.ts'
 import { rutasEjecuciones } from './rutas/ejecuciones.ts'
+import { rutasNube } from './rutas/nube.ts'
+import {
+  avisadorSlack,
+  lanzadorGithub,
+  type Avisador,
+  type LanzadorDrift,
+} from './servicios/avisos.ts'
 import { rutasEvidencia } from './rutas/evidencia.ts'
 import { rutasExcepciones } from './rutas/excepciones.ts'
 import { rutasRecursos } from './rutas/recursos.ts'
@@ -78,6 +85,9 @@ type Opciones = {
   decisiones?: DecisionesRepositorio
   ejecuciones?: EjecucionesRepositorio
   verificador?: Verificador
+  /** Para probar los avisos sin Slack ni GitHub. */
+  avisador?: Avisador
+  lanzador?: LanzadorDrift
 }
 
 /**
@@ -125,6 +135,8 @@ export async function construirApp({
   decisiones,
   ejecuciones,
   verificador,
+  avisador,
+  lanzador,
 }: Opciones) {
   const app = Fastify({ logger: { level: config.NIVEL_LOG } }).withTypeProvider<ZodTypeProvider>()
 
@@ -285,6 +297,28 @@ export async function construirApp({
     { prefix: PREFIJO },
   )
   await app.register(rutasEjecuciones(repositorioEjecuciones), { prefix: PREFIJO })
+  await app.register(
+    rutasNube({
+      hallazgos: repositorio,
+      excepciones: repositorioExcepciones,
+      ambiente: config.AMBIENTE,
+      avisador:
+        avisador ??
+        (config.SLACK_WEBHOOK_DRIFT === undefined
+          ? undefined
+          : avisadorSlack(config.SLACK_WEBHOOK_DRIFT, app.log)),
+      lanzador:
+        lanzador ??
+        (config.GITHUB_TOKEN_DRIFT === undefined
+          ? undefined
+          : lanzadorGithub(
+              // cargarConfig ya exige el repositorio cuando hay token.
+              { token: config.GITHUB_TOKEN_DRIFT, repositorio: config.GITHUB_REPOSITORIO! },
+              app.log,
+            )),
+    }),
+    { prefix: PREFIJO },
+  )
   await app.register(
     rutasRecursos(catalogo, recursosDeEjemplo, repositorio, repositorioExcepciones),
     { prefix: PREFIJO },

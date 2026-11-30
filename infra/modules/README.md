@@ -16,3 +16,4 @@ Un directorio por módulo. Cada uno expone `main.tf`, `variables.tf`,
 | `costos`  | listo      | Presupuesto mensual y avisos de gasto por correo |
 | `registro`| listo      | Artifact Registry para las imágenes, con limpieza |
 | `cloud_run`| listo     | Un servicio de Cloud Run con su cuenta y acceso  |
+| `eventos` | listo      | Cambios a mano (audit log → Pub/Sub → API) y drift cada hora con Scheduler |

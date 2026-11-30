@@ -230,6 +230,53 @@ Mientras la API use el usuario que crea `gcloud sql users create`, ese usuario
 pertenece a `cloudsqlsuperuser`. Para producción conviene un usuario dueño solo
 de su base, sin ese rol.
 
+## Paso 7: cambios a mano y drift cada hora
+
+`modules/eventos` manda a la API cada cambio que una persona hace en GCP
+(audit log → Pub/Sub) y crea el Cloud Scheduler que pide el drift cada hora.
+La API registra el cambio como hallazgo; con los dos secretos de abajo,
+además avisa en Slack y lanza `drift.yml`.
+
+1. **Aplicar cambios** con `avisos_slack` y `lanzar_drift` en `false` (así
+   vienen). Crea el tópico, el sink, la suscripción, la llave `eventos`, la
+   cuenta `app-eventos` y los secretos vacíos. Desde aquí los cambios a mano
+   ya llegan a la API como hallazgos.
+
+   Si falla con *«service-NUMERO@gcp-sa-pubsub… does not exist»*, falta el
+   agente de Pub/Sub. Lo crea el bootstrap; en un proyecto ya existente, una
+   vez:
+
+   ```bash
+   gcloud beta services identity create --service=pubsub.googleapis.com --project=TU-PROYECTO
+   ```
+
+2. **Cargar los secretos** (alguien con permiso de agregar versiones). Nunca
+   se pegan en el chat ni en el código; se pasan por la entrada estándar:
+
+   ```bash
+   # Webhook de #cmp-drift (Slack → Apps → Incoming Webhooks).
+   read -rs W && printf '%s' "$W" | gcloud secrets versions add slack-webhook-drift --data-file=- --project=TU-PROYECTO; unset W
+
+   # Token de GitHub de grano fino: solo este repositorio y solo
+   # «Actions: Read and write». GitHub → Settings → Developer settings →
+   # Fine-grained tokens. Que venza: 90 días.
+   read -rs T && printf '%s' "$T" | gcloud secrets versions add token-github-drift --data-file=- --project=TU-PROYECTO; unset T
+   ```
+
+3. Un pull request que ponga `avisos_slack` y `lanzar_drift` en `true` (en
+   `infra/environments/dev/variables.tf`), y **Aplicar cambios**. La API recibe
+   los dos secretos y se crea el Scheduler.
+
+Para probarlo: cambiar a mano la etiqueta `ambiente` de `vm-mdc-dev-01`. En
+uno o dos minutos aparece el hallazgo «Cambio fuera de Terraform: setLabels»
+con el nombre de quien lo hizo, llega el aviso a `#cmp-drift` y arranca una
+corrida de Drift, que sale ⛔. Al regresar la etiqueta, la siguiente corrida
+sale ✅.
+
+Cuando venza el token de GitHub, se carga uno nuevo con el mismo comando y se
+corre **Desplegar aplicaciones**. Mientras tanto, la API registra los cambios
+pero no lanza el drift, y el Scheduler marca sus llamadas como fallidas.
+
 ## Lo que cuesta
 
 No pongo cifras porque los precios cambian y prefiero no inventarlas. Usa la
