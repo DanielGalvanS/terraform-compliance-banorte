@@ -172,12 +172,48 @@ sesión termina con `terraform destroy`.
 
 ## Destruir el ambiente
 
+`terraform destroy` **solo, falla**: el llavero, las llaves de KMS y el bucket de
+evidencia tienen `prevent_destroy`, y Terraform aborta el plan completo en vez
+de saltárselos (comprobado el 29 nov con `terraform plan -destroy`). Primero se
+sacan del estado, para que sigan existiendo sin que Terraform intente
+borrarlos, y luego se destruye lo demás:
+
 ```bash
 cd infra/environments/dev
+# 1. Ver qué se va a destruir, sin tocar nada.
+terraform state rm -dry-run \
+  module.kms.google_kms_key_ring.este \
+  module.kms.google_kms_crypto_key.estas \
+  module.logging.google_storage_bucket.evidencia
+# 2. Sacarlos del estado y destruir el resto.
+terraform state rm \
+  module.kms.google_kms_key_ring.este \
+  module.kms.google_kms_crypto_key.estas \
+  module.logging.google_storage_bucket.evidencia
+terraform plan -destroy    # debe terminar sin «Instance cannot be destroyed»
 terraform destroy
 ```
 
-Tres cosas **no** se van a borrar, y es a propósito:
+Si el destroy se detiene en `google_service_networking_connection` («producer
+services still using»), es que Cloud SQL tarda unos minutos en liberar la red
+privada: espera y corre `terraform destroy` otra vez.
+
+Para **recrear** el ambiente, los tres recursos ya existen en GCP y el `apply`
+fallaría con 409. Se vuelven a meter al estado antes del apply (sustituye
+`TU-PROYECTO`, región y nombres por los de tu ambiente):
+
+```bash
+terraform import module.kms.google_kms_key_ring.este \
+  projects/TU-PROYECTO/locations/us-central1/keyRings/mdc-dev
+for llave in discos secretos sql; do
+  terraform import "module.kms.google_kms_crypto_key.estas[\"${llave}\"]" \
+    "projects/TU-PROYECTO/locations/us-central1/keyRings/mdc-dev/cryptoKeys/${llave}"
+done
+terraform import module.logging.google_storage_bucket.evidencia TU-BUCKET-EVIDENCIA
+terraform apply
+```
+
+Tres cosas **no** se borran, y es a propósito:
 
 | Recurso | Por qué sobrevive |
 | --- | --- |
