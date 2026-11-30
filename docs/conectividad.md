@@ -4,7 +4,8 @@ Comprueba que la red de `dev` hace lo que dice el código: deja pasar lo que
 debe, bloquea lo demás, y las rutas y gateways son los del diseño (DEV-29,
 HU06).
 
-> **Resultados: pendientes.** Se llenan con la primera corrida en `dev`.
+> **Primera ejecución: 30 nov 2026 (UTC)** en `dev`: las 15 pruebas cumplen
+> (resultados abajo).
 
 ## Qué se prueba
 
@@ -53,7 +54,7 @@ trae `gcloud` con tu sesión:
 ```bash
 git clone https://github.com/DanielGalvanS/terraform-compliance-banorte.git
 cd terraform-compliance-banorte
-gcloud config set project mdc-dev-2026
+gcloud config set project TU-PROYECTO   # Cloud Shell suele traerlo ya
 scripts/conectividad/probar.sh
 ```
 
@@ -81,4 +82,29 @@ hizo. Si no tienes permiso para leer Cloud SQL, puedes pasarle la IP privada:
 
 ## Resultados
 
-Pendiente: pegar aquí la tabla de la primera corrida, con fecha.
+Corrida del 30 nov 2026, 01:11 UTC, desde Cloud Shell. Origen de las pruebas
+internas: `vm-mdc-dev-01` (10.10.1.3); destino: `vm-mdc-dev-02` (10.10.1.2).
+**15 cumplen, 0 no cumplen, 0 sin verificar.**
+
+| ID | Prueba | Esperado | Resultado | Detalle |
+| --- | --- | --- | --- | --- |
+| C01 | SSH a `vm-mdc-dev-01` por IAP | Permitido | ✅ Cumple | Sesión abierta con `--tunnel-through-iap` |
+| C02 | `ping` 01 → 02 | Permitido | ✅ Cumple | Responde |
+| C03 | TCP 5201 entre VMs | Permitido | ✅ Cumple | El paquete llega (`rechazado`: no había `iperf3` escuchando) |
+| C04 | Salida a internet sin IP pública | Permitido | ✅ Cumple | HTTP 204 por Cloud NAT |
+| C05 | Cloud SQL por IP privada (10.159.192.3:5432) | Permitido | ✅ Cumple | Conecta |
+| C06 | SSH entre VMs por la red interna | Bloqueado | ✅ Cumple | Sin respuesta en 5 s |
+| C07 | TCP 8080 entre VMs | Bloqueado | ✅ Cumple | Sin respuesta en 5 s |
+| C08 | Entrada desde internet a las VMs | Bloqueado | ✅ Cumple | Ninguna VM tiene IP pública |
+| C09 | SSH solo desde el rango de IAP | Bloqueado | ✅ Cumple | `sourceRanges = 35.235.240.0/20` |
+| C10 | Ruta por defecto dentro de la VM | Ruta | ✅ Cumple | `default via 10.10.1.1 dev ens4` |
+| C11 | Cloud SQL sin IP pública | Bloqueado | ✅ Cumple | `ipv4Enabled = False` |
+| C12 | Ruta `0.0.0.0/0` de la VPC | Ruta | ✅ Cumple | Next hop `default-internet-gateway` |
+| C13 | Cloud NAT activo | Ruta | ✅ Cumple | `mdc-dev-nat` con una IP de salida asignada |
+| C14 | Peering hacia Cloud SQL | Ruta | ✅ Cumple | `servicenetworking-googleapis-com`, `ACTIVE` |
+| C15 | El bloqueo de C07 queda en los logs | Registro | ✅ Cumple | Regla `mdc-dev-denegar-ingreso`, a los 14 s del intento |
+
+Lectura: el firewall se comporta como está escrito. Lo único que entra a las
+VMs desde fuera es SSH por IAP; entre ellas solo pasan ICMP, 443 y 5201; la
+salida va por NAT sin exponer IP pública, y Cloud SQL solo es alcanzable por
+el peering privado. Cada rechazo queda registrado.
