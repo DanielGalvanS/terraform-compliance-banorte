@@ -5,9 +5,13 @@
 *                         @DanielGalvanS @NanoCaballero @Danielvzq @Fer2545
 
 /infra/                   @NanoCaballero @DanielGalvanS
-/infra/policies/          @Danielvzq @NanoCaballero
+# La compuerta y los workflows deciden qué se puede fusionar y desplegar.
+# Con "Require review from Code Owners" en main, un PR no puede relajar las
+# políticas ni el pipeline que lo juzgan sin que lo apruebe uno de ellos.
+/infra/policies/          @DanielGalvanS @Fer2545
+/infra/pipelines/         @DanielGalvanS @Fer2545
 /scripts/rendimiento/     @NanoCaballero @DanielGalvanS
-/.github/                 @DanielGalvanS @Danielvzq
+/.github/                 @DanielGalvanS @Fer2545
 /apps/api/                @Danielvzq @Fer2545
 /apps/web/                @Fer2545 @Danielvzq
 /docs/                    @NanoCaballero @Danielvzq @DanielGalvanS

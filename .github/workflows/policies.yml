@@ -68,21 +68,50 @@ jobs:
           fi
           echo "La compuerta bloqueó el plan con violaciones, como se espera."
 
-      # CP-15: si el evaluador no puede opinar, nunca autoriza.
+      # CP-15: si el evaluador no puede opinar, nunca autoriza. Además del
+      # archivo ilegible, se prueban JSON válidos que no son un plan: con '{}'
+      # las políticas no encuentran recursos y, sin esta comprobación, el
+      # veredicto salía "conforme".
       - name: Falla segura cuando el evaluador no puede evaluar
         run: |
           set -euo pipefail
-          echo 'esto no es un plan' > plan_corrupto.json
-          if infra/pipelines/scripts/policy_check.sh plan_corrupto.json veredicto_error.json; then
-            echo "::error title=Falla insegura::Un plan ilegible fue aprobado"
-            exit 1
-          fi
-          resultado="$(python3 -c 'import json;print(json.load(open("veredicto_error.json"))["resultado"])')"
-          [[ "${resultado}" == "error" ]] || {
-            echo "::error::Se esperaba resultado 'error' y se obtuvo '${resultado}'"
-            exit 1
-          }
-          echo "El evaluador bloqueó ante una entrada ilegible, como se espera."
+          mkdir -p entradas
+          echo 'esto no es un plan'                          > entradas/ilegible.json
+          echo '{}'                                          > entradas/objeto_vacio.json
+          echo '[]'                                          > entradas/arreglo.json
+          echo '{"resource_changes": []}'                    > entradas/sin_format_version.json
+          echo '{"format_version": "1.2"}'                   > entradas/sin_terraform_version.json
+          echo '{"format_version": "1.2", "terraform_version": "1.16.4", "resource_changes": {}}' \
+                                                             > entradas/resource_changes_no_lista.json
+          echo '{"format_version": "1.2", "terraform_version": "1.16.4", "errored": true}' \
+                                                             > entradas/plan_con_errores.json
+          fallos=0
+          for entrada in entradas/*.json; do
+            nombre="$(basename "${entrada}" .json)"
+            destino="veredicto_error_${nombre}.json"
+            if infra/pipelines/scripts/policy_check.sh "${entrada}" "${destino}"; then
+              echo "::error title=Falla insegura::La entrada '${nombre}' fue aprobada"
+              fallos=1
+              continue
+            fi
+            resultado="$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["resultado"])' "${destino}")"
+            if [[ "${resultado}" != "error" ]]; then
+              echo "::error::'${nombre}': se esperaba resultado 'error' y se obtuvo '${resultado}'"
+              fallos=1
+            else
+              echo "'${nombre}' bloqueada con resultado 'error', como se espera."
+            fi
+          done
+          exit "${fallos}"
+
+      # Un plan sin cambios sí es válido: Terraform omite resource_changes
+      # cuando no hay nada que cambiar. No debe confundirse con una entrada
+      # rota.
+      - name: Plan sin cambios debe aprobar
+        run: |
+          set -euo pipefail
+          echo '{"format_version": "1.2", "terraform_version": "1.16.4"}' > plan_sin_cambios.json
+          infra/pipelines/scripts/policy_check.sh plan_sin_cambios.json veredicto_sin_cambios.json
 
       - name: Publicar veredictos
         if: always()

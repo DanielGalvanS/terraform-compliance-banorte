@@ -7,8 +7,9 @@
 #
 # FALLA SEGURA: cualquier salida distinta de "conforme" termina con código
 # distinto de cero. Eso incluye los errores del propio evaluador: si conftest
-# no está, el plan no se puede leer o el proceso muere a mitad, el veredicto es
-# "error" y el despliegue se bloquea. Un evaluador que no puede opinar nunca
+# no está, el plan no se puede leer, la entrada no es un plan de Terraform
+# (por ejemplo '{}') o el proceso muere a mitad, el veredicto es "error" y el
+# despliegue se bloquea. Un evaluador que no puede opinar nunca
 # autoriza (caso de prueba CP-15).
 
 set -euo pipefail
@@ -53,6 +54,33 @@ trap 'emitir error "El evaluador terminó de forma inesperada" "[]" 1' ERR
 [[ -f "$PLAN" ]] || emitir error "No se encontró el plan: $PLAN" "[]" 2
 command -v conftest >/dev/null || emitir error "conftest no está instalado" "[]" 2
 command -v python3 >/dev/null || emitir error "python3 no está instalado" "[]" 2
+
+# FALLA CERRADA ante algo que no es un plan. Las políticas buscan recursos en
+# input.resource_changes: con '{}' o con cualquier JSON ajeno no encuentran
+# nada que objetar y el veredicto saldría "conforme" sin haber revisado nada.
+# Un plan de `terraform show -json` siempre trae format_version y
+# terraform_version; resource_changes puede faltar cuando el plan no cambia
+# nada, y solo en ese caso se toma como lista vacía.
+problema="$(python3 - "$PLAN" <<'PY' 2>/dev/null || echo "no se pudo validar la entrada"
+import json, sys
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        plan = json.load(f)
+except Exception:
+    print("la entrada no es JSON válido"); raise SystemExit(0)
+if not isinstance(plan, dict):
+    print("la entrada no es un objeto JSON"); raise SystemExit(0)
+for clave in ("format_version", "terraform_version"):
+    if not isinstance(plan.get(clave), str) or not plan[clave]:
+        print(f"falta {clave}: no parece salida de terraform show -json"); raise SystemExit(0)
+if "resource_changes" in plan and not isinstance(plan["resource_changes"], list):
+    print("resource_changes no es una lista"); raise SystemExit(0)
+if plan.get("errored") is True:
+    print("el plan terminó con errores (errored: true)"); raise SystemExit(0)
+print("")
+PY
+)"
+[[ -z "$problema" ]] || emitir error "El plan no es válido: $problema" "[]" 2
 
 # conftest devuelve 1 cuando hay violaciones; se captura sin que `set -e` corte.
 salida=""

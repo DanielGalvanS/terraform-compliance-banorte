@@ -31,13 +31,22 @@ validación por debajo de los 5 minutos que exige el reto.
 | `policies.yml` | Todo PR | Prueba el catálogo, lo ejerce contra los planes de ejemplo y comprueba que las pantallas concuerdan con él | No |
 | `aplicaciones.yml` | Todo PR | Tipos, pruebas y build del frontend y la API | No |
 | `secretos.yml` | Todo PR | Escaneo de secretos con gitleaks | No |
-| `plan.yml` | PR que toca `infra/` | `terraform plan` real, veredicto y comentario en el PR | Sí |
+| `plan.yml` | Todo PR; planea solo si toca `infra/` o el propio workflow | `terraform plan` real, veredicto con las políticas del PR y las de `main`, y comentario en el PR | Sí |
 | `apply.yml` | A mano, por ambiente | Plan, aprobación humana y despliegue | Sí |
 | `drift.yml` | Cada hora y a mano | Compara la nube con `main` y falla si no coinciden (drift) | Sí |
 
-`plan.yml` se salta solo mientras no exista la variable
-`GCP_WORKLOAD_IDENTITY_PROVIDER`. Así el repositorio no se llena de ejecuciones
-en rojo antes de tener proyecto.
+`plan.yml` corre en todo PR para poder ser check obligatorio. Su primer job,
+**Detectar cambios de infraestructura**, compara el PR contra la base
+(`git diff --name-only origin/<base>...HEAD`). Si no hay cambios en `infra/`
+(incluye `infra/policies/` e `infra/pipelines/`), en
+`.github/workflows/plan.yml` ni en `.github/actions/instalar-conftest/`, el
+job **Plan y veredicto del ambiente dev** se salta y el resumen dice «No
+aplica: el PR no cambia infraestructura ni políticas». GitHub cuenta un job
+saltado como aprobado. Solo un «no aplica» explícito salta el plan: si la
+detección falla, el plan corre.
+
+También se salta mientras no exista la variable
+`GCP_WORKLOAD_IDENTITY_PROVIDER`.
 
 ## Análisis estático con Checkov
 
@@ -114,6 +123,83 @@ se bloquea igual que con una violación. Un evaluador que no puede opinar nunca
 autoriza. Es el caso de prueba CP-15, y `policies.yml` lo ejercita en cada
 ejecución.
 
+### La entrada tiene que ser un plan
+
+Las políticas buscan recursos en `resource_changes`. Con `{}`, o con
+cualquier JSON que no sea un plan, no encontraban nada que objetar y el
+veredicto salía `conforme`. Ahora, antes de llamar a `conftest`, el script
+exige:
+
+- JSON válido y que sea un objeto;
+- `format_version` y `terraform_version`, que `terraform show -json` siempre
+  escribe;
+- si viene `resource_changes`, que sea una lista;
+- que el plan no esté marcado `errored: true`.
+
+Si algo falta, el resultado es `error` (código 2). Un plan sin cambios es
+válido: Terraform omite `resource_changes` cuando no hay nada que cambiar, y
+en ese caso se toma como lista vacía. `policies.yml` prueba siete entradas
+inválidas (todas deben dar `error`) y el plan sin cambios (debe dar
+`conforme`).
+
+### Un PR no puede relajar las políticas que lo juzgan
+
+En un `pull_request`, las políticas y `policy_check.sh` salen de la rama del
+PR. Sin más, un PR podría borrar un control y pasar la compuerta con el
+mismo cambio.
+
+Por eso `plan.yml` evalúa el mismo `plan.json` **dos veces**: con las
+políticas y el script del PR, y con los de la rama base, que se sacan con
+`git worktree` en un directorio temporal fuera del workspace. El job falla si
+**cualquiera** de los dos veredictos no es `conforme`; si no se pueden obtener
+las políticas base, también falla.
+
+- **Relajar no sirve:** la copia de `main` sigue aplicando el control
+  borrado o aflojado.
+- **Endurecer sí funciona:** las políticas del PR, más estrictas, también
+  corren.
+- **Relajar a propósito** se hace en un PR que no cambia infraestructura:
+  el plan de `dev` es el de `main`, así que pasa con las políticas viejas;
+  entra con la aprobación de los dueños de `infra/policies/` y rige a partir
+  del siguiente PR.
+
+El comentario del PR muestra un solo veredicto si los dos coinciden y los dos
+si difieren. El artefacto guarda `veredicto.json` (políticas del PR) y
+`veredicto_base.json` (políticas de la base).
+
+Lo que esto no cubre: el workflow `plan.yml` también sale de la rama del PR,
+así que un PR podría editarlo para no evaluar con la base. Eso lo cierra la
+revisión obligatoria de los dueños de `/.github/` (`CODEOWNERS`), no el
+workflow.
+
+## Qué se publica como artefacto
+
+El repositorio es público: cualquiera puede descargar los artefactos de una
+ejecución. `plan.json`, `plan.bin` y `drift.json` traen el estado previo en
+claro (la llave de API de Identity Platform, el certificado de la CA de Cloud
+SQL, IPs privadas), así que **no se publican**.
+
+| Workflow | Artefacto | Contenido | Retención |
+| --- | --- | --- | --- |
+| `plan.yml` | `veredicto-<PR>` | `veredicto.json`, `veredicto_base.json`, `cambios.json` | 90 días |
+| `apply.yml` | `veredicto-<ambiente>-<ejecución>` | `veredicto.json`, `huella.txt`, `cambios.json` | 90 días |
+| `apply.yml` | `plan-<ambiente>-<ejecución>` | Solo `plan.bin`, para el trabajo que aplica | 1 día, y se borra al terminar |
+| `apply.yml` | `evidencia-<ambiente>-<ejecución>` | `evidencia.json` | 90 días |
+| `drift.yml` | `drift-<ambiente>-<ejecución>` | `drift-reporte.json` | 90 días |
+
+`cambios.json` es el resumen sin valores: dirección, tipo y acciones de cada
+recurso (`jq '[.resource_changes[]? | {address, type, actions: .change.actions}]'`).
+
+`plan.bin` sí tiene que viajar del trabajo que planea al que aplica, porque se
+aplica ese archivo y no uno nuevo. Por eso va en su propio artefacto, con un
+día de retención, y el trabajo **Borrar el plan** lo elimina por la API al
+final de la ejecución, haya salido bien, mal o se haya rechazado. Consecuencia:
+el despliegue se tiene que aprobar en menos de 24 horas; si no, se vuelve a
+lanzar. La huella SHA-256 se sigue comprobando igual.
+
+Los artefactos que ya se publicaron antes de este cambio siguen ahí hasta que
+caduquen; se borran a mano en **Actions → la ejecución → Artifacts**.
+
 ## Lo que falta configurar en GitHub
 
 ### Protección de la rama `main`
@@ -124,8 +210,10 @@ sobre `main`:
 
 - Require a pull request before merging, con **1 aprobación**.
   - Dismiss stale pull request approvals when new commits are pushed.
-  - *Require review from Code Owners* queda **apagado**. `CODEOWNERS` solo
-    sirve para pedir revisión automáticamente.
+  - *Require review from Code Owners* **encendido**. Así un cambio a
+    `infra/policies/`, `infra/pipelines/` o `.github/` necesita la aprobación
+    de sus dueños (`@DanielGalvanS` o `@Fer2545`), y un PR no puede debilitar
+    la compuerta que lo juzga sin que uno de ellos lo vea.
 - Require status checks to pass before merging.
   - Require branches to be up to date before merging.
 - Require conversation resolution before merging.
@@ -140,18 +228,18 @@ exactamente así:
 | --- | --- |
 | `Formato` | `validate.yml` |
 | `Sintaxis` | `validate.yml` |
+| `Análisis estático (Checkov)` | `validate.yml` |
+| `Plan y veredicto del ambiente dev` | `plan.yml` |
 | `Pruebas del catálogo` | `policies.yml` |
 | `Compuerta sobre los planes de ejemplo` | `policies.yml` |
 | `El frontend concuerda con el catálogo` | `policies.yml` |
 | `Tipos, pruebas y build` | `aplicaciones.yml` |
 | `Escaneo del repositorio` | `secretos.yml` |
 
-`Análisis estático (Checkov)` corre en todo PR igual que los demás jobs de
-`validate.yml`, así que puede volverse obligatorio sin dejar PR esperando. Se
-propone agregarlo; lo decide el dueño del repo (ver «Quién cambia la regla»).
-
-`Plan y veredicto del ambiente dev` **no** es obligatorio: necesita GCP y se
-salta mientras no exista el proyecto.
+`Plan y veredicto del ambiente dev` es el único que evalúa el plan real de
+`dev`. Sin él obligatorio, un PR con el plan bloqueado se podía fusionar en
+cuanto tuviera la aprobación (pasó con el PR #35). En PR que no tocan
+infraestructura se salta y cuenta como aprobado (ver «Los workflows»).
 
 #### Por qué los checks corren en todo PR
 
@@ -160,9 +248,10 @@ for status to be reported* para siempre, y el PR no se puede fusionar. Si
 `validate.yml` solo corriera en PR que tocan `infra/`, un PR que solo cambie
 `apps/` quedaría bloqueado.
 
-Por eso los cuatro workflows obligatorios no tienen filtro de rutas en
+Por eso los workflows obligatorios no tienen filtro de rutas en
 `pull_request`. Los filtros de `push` a `main` se conservan. El costo es que
-cada PR corre los cuatro, unos 2–4 minutos en paralelo.
+cada PR los corre todos, unos 2–4 minutos en paralelo. `plan.yml` no filtra
+rutas en el disparador: decide dentro del workflow si hace falta planear.
 
 Si se agrega un check obligatorio nuevo, su workflow tampoco debe filtrar
 rutas en `pull_request`.
@@ -252,9 +341,10 @@ exacto. GCP solo entrega `ci-apply` a jobs de ese environment, así que sin él
 
 #### 4. Qué esperar en el primer PR
 
-El job **Plan y veredicto del ambiente dev** deja de saltarse: hace el
-`terraform plan` real, lo somete a la compuerta y comenta el veredicto en el
-PR. Sigue sin ser un check obligatorio de `main`.
+El job **Plan y veredicto del ambiente dev** deja de saltarse en los PR que
+tocan infraestructura: hace el `terraform plan` real, lo somete a la
+compuerta (con las políticas del PR y las de `main`) y comenta el veredicto
+en el PR. Es un check obligatorio de `main`.
 
 Los planes de PR distintos van en fila (grupo de concurrencia
 `terraform-estado-dev-plan`): dos a la vez se pelean por el bloqueo del estado
@@ -366,7 +456,7 @@ commit no sería un control.
 
 | Environment | Revisores | Por qué |
 | --- | --- | --- |
-| `dev` | Ninguno | Severidad baja y media se auto-aprueban |
+| `dev` | 1, distinto de quien lanza | Es el único ambiente desplegado; ver la lista de abajo |
 | `qa` | 1 | Cambios revisados antes de la validación formal |
 | `produccion` | 2 | Producción nunca se aplica sin aprobación humana |
 
@@ -374,7 +464,7 @@ Hoy `apply.yml` solo ofrece `dev`: `infra/environments/qa` y `prod` están
 vacíos. `qa` y `produccion` se reactivan cuando tengan configuración y su
 propia cuenta de apply.
 
-En `produccion` conviene además marcar *Prevent self-review*, para que quien
+En `dev` y en `produccion` se marca *Prevent self-review*, para que quien
 lanza el despliegue no pueda aprobarse a sí mismo.
 
 ### Variables adicionales
@@ -385,3 +475,23 @@ lanza el despliegue no pueda aprobarse a sí mismo.
 
 La cuenta del plan es de solo lectura y la del apply es distinta: así un fallo
 en el workflow de validación no puede modificar nada.
+
+## Configuración que hace el dueño del repo
+
+Nada de esto vive en el código: un commit no lo puede quitar, pero tampoco lo
+pone. Lo hace `DanielGalvanS` en **Settings**.
+
+- [ ] **Branches → `main`:** los checks obligatorios de la tabla de arriba,
+      incluidos `Plan y veredicto del ambiente dev` y `Análisis estático
+      (Checkov)`.
+- [ ] **Branches → `main`:** *Require review from Code Owners* encendido.
+- [ ] **Branches → `main`:** *Do not allow bypassing the above settings*.
+- [ ] **Environments → `dev`:** *Required reviewers* con al menos dos personas
+      del equipo, para que siempre haya un segundo revisor distinto de quien
+      lanza.
+- [ ] **Environments → `dev`:** *Prevent self-review* encendido.
+- [ ] **Environments → `dev`:** *Allow administrators to bypass configured
+      protection rules* apagado.
+- [ ] **Environments → `dev`:** *Deployment branches* limitado a `main`, para
+      que `apply.yml` no se pueda lanzar desde una rama con políticas
+      relajadas.
