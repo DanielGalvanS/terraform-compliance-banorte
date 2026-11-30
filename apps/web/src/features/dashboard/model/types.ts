@@ -1,5 +1,4 @@
 import type { IconName } from '@/shared/ui'
-import type { Tone } from '@/shared/model'
 
 /** A run of text in a KPI footnote; `emphasis` renders it bold. */
 export type FootnoteSegment = {
@@ -34,23 +33,6 @@ export type FindingsTrend = {
   labels: Record<number, string>
   openToday: number
   changeLabel: string
-}
-
-export type AgentActivity = {
-  id: string
-  icon: IconName
-  tone: Tone
-  text: string
-  meta: string
-}
-
-export type CostSummary = {
-  scope: string
-  spentLabel: string
-  budgetLabel: string
-  /** Share of the budget consumed, 0–100. */
-  usedPercent: number
-  projectionLabel: string
 }
 
 export type PostureSummary = {
