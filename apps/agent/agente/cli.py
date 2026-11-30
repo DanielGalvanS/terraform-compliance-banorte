@@ -1,7 +1,8 @@
 """Línea de comandos del agente.
 
     python -m agente analizar --veredicto veredicto.json --plan plan.json \\
-        --ambiente Dev --origen Plan --salida decision.json --comentario comentario.md
+        --ambiente Dev --origen Plan --salida decision.json --comentario comentario.md \\
+        [--proponer-pr [--simular]]
 
 Códigos de salida:
     0  el agente terminó (aunque la compuerta haya bloqueado: eso lo decide ella)
@@ -20,7 +21,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import acciones
+from . import acciones, remediacion
 from .ejecutar import TIEMPO_LIMITE, analizar
 
 
@@ -40,6 +41,8 @@ def _argumentos(argv: list[str] | None) -> argparse.Namespace:
     a.add_argument("--comentario", help="Archivo Markdown para el comentario del PR")
     a.add_argument("--api-url", default=os.environ.get("API_URL"))
     a.add_argument("--tiempo-limite", type=float, default=TIEMPO_LIMITE)
+    a.add_argument("--proponer-pr", action="store_true", help="Abre un PR de remediación por cada proponer_pr con plantilla")
+    a.add_argument("--simular", action="store_true", help="Con --proponer-pr: muestra el diff y el PR sin tocar git")
     return parser.parse_args(argv)
 
 
@@ -93,6 +96,10 @@ def main(argv: list[str] | None = None) -> int:
         if motivo is not None:
             print(f"agente: no se registró la decisión ({motivo}); se bloquea por regla segura", file=sys.stderr)
             return 1
+
+    # El PR es una sugerencia: no cambia el código de salida, que ya decidió la compuerta.
+    if args.proponer_pr:
+        remediacion.imprimir(remediacion.proponer(decision, simular=args.simular), args.simular)
 
     if decision.fallo:
         print(f"agente no disponible: se bloquea por regla segura ({decision.error})", file=sys.stderr)

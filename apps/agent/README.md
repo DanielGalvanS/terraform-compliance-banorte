@@ -43,6 +43,7 @@ veredicto.json + plan.json ─► violaciones + plan sanitizado ─► agente AD
 | `agente/catalogo.py` | Lee `infra/policies/mappings.yaml`, la misma fuente que la compuerta y la API. |
 | `agente/ejecutar.py` | Corre el agente, reintenta una vez e impone los invariantes. |
 | `agente/acciones.py` | Lo que el agente no puede hacer por sí mismo. Hoy solo genera el comentario del PR. |
+| `agente/remediacion.py` | PR de remediación con plantillas fijas por control (`--proponer-pr`). |
 | `agente/cli.py` | `python -m agente analizar …` |
 
 ## Correrlo en local
@@ -125,6 +126,49 @@ del pipeline y `hashEntradas` liga los dos.
 
 Sin `API_URL` no se registra nada y el comportamiento es el de antes.
 
+## PR de remediación
+
+Con `--proponer-pr`, por cada violación que el agente clasificó como
+`proponer_pr` se abre un PR con el cambio de Terraform. **El cambio no lo
+escribe el modelo**: lo hace una plantilla fija por control
+(`agente/remediacion.py`), después de validar la decisión.
+
+| Control | Plantilla |
+|---|---|
+| CO-NET-01 | En la regla de firewall señalada, `0.0.0.0/0` pasa a `35.235.240.0/20` (IAP) y `::/0` se quita |
+| CO-TAG-01 | El recurso recibe `labels = local.etiquetas` (o `var.etiquetas` dentro de un módulo); en Cloud SQL, `settings.user_labels`. Si ya tiene un mapa literal de una línea, se combina con `merge(...)` |
+| Los demás | Se omiten: «sin plantilla segura» |
+
+La plantilla busca el bloque `resource` por la dirección del plan (tipo y
+nombre; para `module.x.…` sigue el `source` de los módulos desde
+`infra/environments`). **Si no lo encuentra o hay más de uno, no adivina**: lo
+omite con el motivo. También omite lo que dejaría de ser mecánico: rangos o
+puertos en variables, una regla que también abre otros puertos (partirla es
+decisión de diseño), reglas `deny`, o etiquetas que ya vienen de una variable
+(entonces faltan en quien la pasa, no en el recurso). Aplicar la plantilla dos
+veces no cambia nada.
+
+Por cada cambio: rama `remediacion/<control>-<hash>`, commit que cita el
+control y los hallazgos, `git push` de esa rama y `gh pr create` con la
+violación, la explicación del agente (neutralizada como en el comentario), el
+diff y el aviso «Este PR lo propuso el agente; no se fusiona solo y pasa por la
+misma compuerta».
+
+- Nunca empuja a `main` ni fusiona: hay una barrera que rechaza `gh pr merge`,
+  `git merge`, `--force` y cualquier push a `main` o `master`.
+- Si el árbol de trabajo tiene cambios sin commit, no hace nada.
+- Los comandos van como lista de argumentos, sin shell.
+- El resultado no cambia el código de salida: eso lo decide la compuerta.
+
+```bash
+# Ver el diff y el texto del PR sin tocar git
+.venv/bin/python -m agente analizar --veredicto … --plan … --proponer-pr --simular
+```
+
+Los planes de ejemplo de `infra/policies/fixtures/` usan direcciones que no
+existen en `infra/` (`google_compute_firewall.allow_ssh`…), así que con ellos
+todo sale omitido con «no se encontró resource … en infra/».
+
 ## Si Gemini falla
 
 Con la llave gratuita es común que un modelo esté saturado (503). Cada llamada
@@ -204,4 +248,4 @@ demuestra nada sobre los permisos de `app-agente`.
 - Agregar el paso del agente en `plan.yml`.
 - Escalar a Jira (DEV-51).
 - Desplegar en Cloud Run para el drift.
-- Proponer PR de remediación (DEV-50).
+- Correr `--proponer-pr` desde el pipeline, con un token que solo pueda crear ramas `remediacion/*` y PRs (DEV-50).
