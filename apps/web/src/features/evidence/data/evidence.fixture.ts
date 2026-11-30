@@ -1,4 +1,4 @@
-import { FRAMEWORKS_IN_SCOPE } from '@/shared/model'
+import { ENVIRONMENTS, FRAMEWORKS_IN_SCOPE } from '@/shared/model'
 import type { EvidenceCoverage, EvidenceEntry, ExportFormat, ReportOptions } from '../model'
 
 export const evidenceLog: EvidenceEntry[] = [
@@ -41,11 +41,14 @@ export const coverage: EvidenceCoverage = {
 
 export const reportOptions: ReportOptions = {
   frameworks: [...FRAMEWORKS_IN_SCOPE],
-  environments: ['Producción', 'QA', 'Todos'],
-  periods: ['Junio 2025', 'Q2 2025', 'Últimos 12 meses'],
+  environments: ENVIRONMENTS,
 }
 
 export const exportFormats: ExportFormat[] = [
-  { id: 'pdf', title: 'PDF firmado', description: 'Reporte completo para auditor' },
-  { id: 'data', title: 'CSV + JSON', description: 'Datos estructurados y evidencias' },
+  { id: 'csv', title: 'CSV', description: 'Una fila por hallazgo; abre en Excel con acentos' },
+  {
+    id: 'json',
+    title: 'JSON',
+    description: 'Totales, cobertura, excepciones y evidencia con su integridad',
+  },
 ]

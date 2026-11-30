@@ -43,6 +43,7 @@ import { rutasEvidencia } from './rutas/evidencia.ts'
 import { rutasExcepciones } from './rutas/excepciones.ts'
 import { rutasRecursos } from './rutas/recursos.ts'
 import { rutasHallazgos } from './rutas/hallazgos.ts'
+import { rutasReportes } from './rutas/reportes.ts'
 import { rutasResumen } from './rutas/resumen.ts'
 import { rutasIdentidad } from './rutas/identidad.ts'
 import { rutasSesion } from './rutas/sesion.ts'
@@ -104,6 +105,8 @@ export async function construirApp({
     // pasan (inject no aplica CORS) pero el navegador bloquea la petición.
     methods: ['GET', 'POST', 'PATCH'],
     allowedHeaders: ['content-type', 'idempotency-key', 'authorization'],
+    // Para que el navegador deje leer el nombre del reporte que se descarga.
+    exposedHeaders: ['content-disposition'],
   })
 
   const secreto = secretoLocal(config)
@@ -214,6 +217,10 @@ export async function construirApp({
     { prefix: PREFIJO },
   )
   await app.register(rutasEvidencia(repositorioEvidencia), { prefix: PREFIJO })
+  await app.register(
+    rutasReportes(catalogo, repositorio, repositorioExcepciones, repositorioEvidencia),
+    { prefix: PREFIJO },
+  )
   await app.register(
     rutasDecisiones(
       catalogo,
