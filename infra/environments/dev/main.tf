@@ -391,11 +391,10 @@ module "api" {
     DATABASE_URL = { secreto = module.secretos.secretos["conexion-base-api"] }
   } : {}
 
-  # Mientras la API guarde en memoria queda en una sola instancia (el valor
-  # por defecto del módulo) y siempre encendida: si escalara a cero, cada vez
-  # que se apaga se perderían las excepciones y los cambios de estado. Cuesta
-  # unos USD 5–10 al mes; se vuelve a 0 cuando sus repositorios usen Postgres.
-  # La evidencia ya va al bucket con retención.
+  # Una instancia siempre encendida. Con base de datos ya no hace falta para
+  # no perder datos; se deja para que la demo no espere el arranque en frío
+  # (y la comprobación de migraciones). Cuesta unos USD 5–10 al mes; puede
+  # volver a 0 después de la entrega.
   min_instancias = 1
   variables_entorno = merge(local.autenticacion_api, {
     EVIDENCIA_BUCKET = module.logging.bucket

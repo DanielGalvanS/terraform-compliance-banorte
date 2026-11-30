@@ -19,16 +19,36 @@ Copiarlo a la base habría sido más cómodo de consultar y habría acabado
 discrepando: la API mostraría controles que ya no bloquean, o al revés. La
 fuente de verdad es el archivo que firma Cumplimiento en el Gate 1.
 
-## Todavía no hay base de datos
+## Base de datos
 
-`db/esquema.ts` define las diez tablas con Drizzle. Cloud SQL existe en `dev`,
-pero la API todavía no se conecta: los hallazgos, excepciones y decisiones
-viven en memoria y se pierden al reiniciar.
+Con `DATABASE_URL`, hallazgos, excepciones y decisiones del agente viven en
+Postgres (Cloud SQL en `dev`); sin ella, en memoria con datos de ejemplo, que
+es como corre en local y en las pruebas. Las rutas no saben cuál usan: las dos
+versiones cumplen el mismo contrato, y `test/repositorios.test.ts` corre las
+mismas pruebas contra ambas.
 
-`GET /salud` lo dice sin rodeos: `persistencia: false` significa que lo que
-sirve la API son datos de ejemplo. La evidencia puede ir al bucket aunque no
-haya base: ver «Evidencia». Conectar Postgres es añadir una
-implementación de `HallazgosRepositorio`; las rutas no cambian.
+- **Esquema:** `src/db/esquema.ts` (Drizzle) y `src/db/migraciones/*.sql`, que
+  deben coincidir. Solo lo que la API guarda; el catálogo sigue en
+  `mappings.yaml` y la evidencia en el bucket.
+- **Migraciones:** se aplican al arrancar, en orden y una sola vez, con un
+  candado para que dos instancias no migren a la vez. Una migración aplicada
+  no se edita: la API se niega a arrancar si detecta que cambió. Un cambio va
+  en un archivo nuevo.
+- **Sin datos de ejemplo.** Con base real, la API arranca vacía: lo que se ve
+  es la postura real. Los hallazgos llegan por `POST /hallazgos`; para cargar
+  los de un veredicto real de la compuerta, ver
+  `scripts/hallazgos/cargar_veredicto.py` (docs/despliegue.md, paso 6).
+- **Si la base no responde al arrancar**, la API no arranca y Cloud Run sigue
+  con la revisión anterior.
+
+`GET /salud` dice `persistencia: true` cuando hay base.
+
+Para correr las pruebas de Postgres en local hace falta una base que se pueda
+borrar entera:
+
+```bash
+PRUEBAS_DATABASE_URL=postgres://postgres@127.0.0.1:5432/pruebas npm test --workspace @compliance-ops/api
+```
 
 ## Idempotencia
 
