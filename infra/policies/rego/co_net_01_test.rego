@@ -196,3 +196,27 @@ test_permite_salida_al_22 if {
 	}]}
 	count(mensajes_de("CO-NET-01")) == 0 with input as entrada
 }
+
+# Así llega un bloque allow sin puertos en un plan real: `terraform show -json`
+# escribe "ports": [], no omite el campo. Abre los 65 535 puertos, el 22 y el
+# 3389 incluidos.
+test_rechaza_tcp_con_lista_de_puertos_vacia if {
+	entrada := regla_net01("0.0.0.0/0", [{"protocol": "tcp", "ports": []}])
+	count(mensajes_de("CO-NET-01")) == 2 with input as entrada
+}
+
+test_rechaza_tcp_con_puertos_nulos if {
+	entrada := regla_net01("0.0.0.0/0", [{"protocol": "tcp", "ports": null}])
+	count(mensajes_de("CO-NET-01")) == 2 with input as entrada
+}
+
+# ICMP no tiene puertos: con la lista vacía tampoco «expone el 22».
+test_icmp_con_lista_de_puertos_vacia_no_es_administracion if {
+	entrada := regla_net01("0.0.0.0/0", [{"protocol": "icmp", "ports": []}])
+	count(mensajes_de("CO-NET-01")) == 0 with input as entrada
+}
+
+test_permite_tcp_sin_puertos_desde_la_subred if {
+	entrada := regla_net01("10.10.1.0/24", [{"protocol": "tcp", "ports": []}])
+	count(mensajes_de("CO-NET-01")) == 0 with input as entrada
+}
