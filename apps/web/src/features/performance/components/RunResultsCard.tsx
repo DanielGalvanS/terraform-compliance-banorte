@@ -1,67 +1,46 @@
 import { Badge, Card, CardHeader } from '@/shared/ui'
-import type { TestRun } from '../model'
+import type { MetricaMedida, ResultadosMedidos } from '../model'
 
-/** Bar width shown while a run is in flight and no value exists yet. */
-const RUNNING_BAR_WIDTH = '12%'
-
-type RunResultsCardProps = {
-  run: TestRun
-  isRunning: boolean
+function veredicto(metrica: MetricaMedida) {
+  if (metrica.cumple === null) return <Badge tone="neutral">Sin medir</Badge>
+  return metrica.cumple ? (
+    <Badge tone="success">Cumple</Badge>
+  ) : (
+    <Badge tone="critical">No cumple</Badge>
+  )
 }
 
-export function RunResultsCard({ run, isRunning }: RunResultsCardProps) {
+export function RunResultsCard({ resultados }: { resultados: ResultadosMedidos }) {
+  const cumplen = resultados.metricas.filter((m) => m.cumple === true).length
+  const medidas = resultados.metricas.filter((m) => m.cumple !== null).length
+
   return (
     <Card className="results-card">
       <CardHeader
-        title={`Resultados · ${run.id}`}
-        subtitle={run.contextLabel}
+        title="Resultados medidos"
+        subtitle={resultados.contexto}
         aside={
-          <Badge tone={isRunning ? 'warning' : 'success'}>
-            {isRunning ? 'En ejecución' : 'Todas conformes'}
+          <Badge tone={cumplen === medidas ? 'success' : 'warning'}>
+            {cumplen} de {medidas} cumplen
           </Badge>
         }
       />
-      {isRunning && (
-        <div className="run-progress">
-          <span />
-          <p>Ejecutando pruebas de rendimiento…</p>
-        </div>
-      )}
       <div className="metric-grid">
-        {run.metrics.map((metric) => (
-          <div className="metric-result" key={metric.name}>
-            <span>{metric.name}</span>
-            <strong>{isRunning ? '—' : metric.value}</strong>
-            <small>Objetivo {metric.targetLabel}</small>
+        {resultados.metricas.map((metrica) => (
+          <div
+            className={`metric-result ${metrica.cumple === false ? 'no-cumple' : ''}`.trim()}
+            key={metrica.name}
+          >
+            <span>{metrica.name}</span>
+            <strong>{metrica.value}</strong>
+            <small>Objetivo {metrica.targetLabel}</small>
+            {veredicto(metrica)}
             <div>
-              <i
-                style={{
-                  width: isRunning ? RUNNING_BAR_WIDTH : `${metric.achievedPercent}%`,
-                }}
-              />
+              <i style={{ width: `${metrica.achievedPercent}%` }} />
             </div>
-          </div>
-        ))}
-      </div>
-      <div className="comparison">
-        <div className="comparison-head">
-          <strong>Comparación entre ejecuciones</strong>
-          <span>
-            <i className="current" />
-            Actual
-          </span>
-          <span>
-            <i className="previous" />
-            Anterior
-          </span>
-        </div>
-        {run.comparisons.map((comparison) => (
-          <div className="compare-row" key={comparison.name}>
-            <span>{comparison.name}</span>
-            <div>
-              <i className="previous" style={{ width: `${comparison.previousPercent}%` }} />
-              <i className="current" style={{ width: `${comparison.currentPercent}%` }} />
-            </div>
+            {metrica.runs.length > 0 && (
+              <small className="metric-runs">Corridas: {metrica.runs.join(' · ')}</small>
+            )}
           </div>
         ))}
       </div>

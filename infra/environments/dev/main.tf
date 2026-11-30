@@ -16,6 +16,7 @@ locals {
   agente_sql      = "serviceAccount:service-${data.google_project.este.number}@gcp-sa-cloud-sql.iam.gserviceaccount.com"
   agente_compute  = "serviceAccount:service-${data.google_project.este.number}@compute-system.iam.gserviceaccount.com"
   agente_secretos = "serviceAccount:service-${data.google_project.este.number}@gcp-sa-secretmanager.iam.gserviceaccount.com"
+  agente_pubsub   = "serviceAccount:service-${data.google_project.este.number}@gcp-sa-pubsub.iam.gserviceaccount.com"
 
   # Rol de module.iam con el único permiso que necesita el agente para llamar a
   # Gemini en Vertex AI. Ver docs/decisiones.md, decisión 19.
@@ -50,6 +51,10 @@ resource "google_project_service" "apis" {
     # llave de API del navegador se crea con gcloud (scripts/identidad).
     "identitytoolkit.googleapis.com",
     "apikeys.googleapis.com",
+    # Cambios hechos a mano: el audit log los manda a Pub/Sub y de ahí a la
+    # API; Scheduler pide el drift cada hora (DEV-45, modules/eventos).
+    "pubsub.googleapis.com",
+    "cloudscheduler.googleapis.com",
   ])
 
   project            = var.project_id
@@ -106,6 +111,11 @@ module "kms" {
       rotacion_dias = 90
       usuarios      = [local.agente_secretos]
     }
+    # Los cambios hechos a mano viajan por Pub/Sub: quién cambió qué.
+    eventos = {
+      rotacion_dias = 90
+      usuarios      = [local.agente_pubsub]
+    }
   }
 
   depends_on = [google_project_service.apis]
@@ -140,6 +150,11 @@ module "iam" {
       descripcion = "Instancias de prueba de rendimiento"
       roles       = ["roles/logging.logWriter", "roles/monitoring.metricWriter"]
     }
+    # Solo identifica a Pub/Sub y Scheduler cuando llaman a la API (cambios
+    # hechos a mano y drift cada hora). Ningún rol en el proyecto.
+    app-eventos = {
+      descripcion = "Pub/Sub y Scheduler hacia la API; sin permisos en GCP"
+    }
     # Solo sirve archivos estáticos: no necesita leer ni escribir nada en GCP.
     # Existe para que Cloud Run no use la cuenta por defecto, que es editor.
     app-web = {
@@ -160,6 +175,26 @@ module "secretos" {
 
   secretos = {
     contrasena-sql = {
+      lectores  = [module.iam.miembros["app-api"]]
+      llave_kms = module.kms.llaves["secretos"]
+    }
+    # La cadena de conexión completa de la API (usuario, contraseña, IP
+    # privada y base). Terraform crea el contenedor vacío; el valor lo carga
+    # scripts/base/preparar_base_api.sh, así que la contraseña nunca pasa por
+    # el estado. Solo app-api la puede leer.
+    conexion-base-api = {
+      lectores  = [module.iam.miembros["app-api"]]
+      llave_kms = module.kms.llaves["secretos"]
+    }
+    # Webhook de Slack (#cmp-drift) para que la API avise de cambios hechos a
+    # mano, y token de GitHub (solo Actions de este repositorio) para lanzar
+    # drift.yml. Terraform crea los contenedores vacíos; los valores se cargan
+    # a mano (docs/despliegue.md, paso 7).
+    slack-webhook-drift = {
+      lectores  = [module.iam.miembros["app-api"]]
+      llave_kms = module.kms.llaves["secretos"]
+    }
+    token-github-drift = {
       lectores  = [module.iam.miembros["app-api"]]
       llave_kms = module.kms.llaves["secretos"]
     }
@@ -367,16 +402,69 @@ module "api" {
   publico                 = true
   proteger_contra_borrado = false
 
-  # Sin DATABASE_URL todavía: la API guarda hallazgos y excepciones en memoria,
-  # y por eso queda en una sola instancia (el valor por defecto del módulo). La
-  # evidencia sí va al bucket con retención.
+  # Salida a la VPC: Cloud SQL solo tiene IP privada (CO-DB-01), así que la
+  # API necesita entrar a la red para llegar a ella. Solo el tráfico a rangos
+  # privados entra; el resto sale directo como antes.
+  salida_vpc = {
+    red    = module.red.red_id
+    subred = module.red.subred_id
+  }
+
+  # DATABASE_URL se lee de Secret Manager, nunca como texto. Va detrás de
+  # base_api porque el secreto necesita una versión antes de usarse: sin ella
+  # la revisión nueva no arranca. Ver docs/despliegue.md, «Base de datos de
+  # la API».
+  variables_secretas = merge(
+    var.base_api ? { DATABASE_URL = { secreto = module.secretos.secretos["conexion-base-api"] } } : {},
+    var.avisos_slack ? { SLACK_WEBHOOK_DRIFT = { secreto = module.secretos.secretos["slack-webhook-drift"] } } : {},
+    var.lanzar_drift ? { GITHUB_TOKEN_DRIFT = { secreto = module.secretos.secretos["token-github-drift"] } } : {},
+  )
+
+  # Una instancia siempre encendida. Con base de datos ya no hace falta para
+  # no perder datos; se deja para que la demo no espere el arranque en frío
+  # (y la comprobación de migraciones). Cuesta unos USD 5–10 al mes; puede
+  # volver a 0 después de la entrega.
+  min_instancias = 1
   variables_entorno = merge(local.autenticacion_api, {
     EVIDENCIA_BUCKET = module.logging.bucket
     # Las dos URLs del frontend: el navegador manda la que se abrió.
     ORIGENES_PERMITIDOS = join(",", module.web.urls)
     NIVEL_LOG           = "info"
+    # Las cuentas del pipeline registran sus corridas con un ID token de
+    # Google (Workload Identity Federation, sin llaves). Solo con rol Pipeline:
+    # agregar registros, nunca decidir ni cambiar nada. Las crea
+    # scripts/bootstrap/gcp_pipeline.sh, por eso no salen de module.iam.
+    # app-eventos: Pub/Sub y Scheduler (modules/eventos).
+    AUTH_SERVICIOS = join(",", [
+      "ci-plan@${var.project_id}.iam.gserviceaccount.com=Pipeline",
+      "ci-apply@${var.project_id}.iam.gserviceaccount.com=Pipeline",
+      "${module.iam.cuentas["app-eventos"]}=Pipeline",
+    ])
+    # A qué repositorio pedirle drift.yml; solo se usa con el token.
+    GITHUB_REPOSITORIO = var.repositorio_github
   })
 
   depends_on = [google_project_service.apis]
 }
 
+# Cambios hechos a mano en GCP, entregados a la API en minutos, y el drift
+# cada hora desde Cloud Scheduler (DEV-45). Ver modules/eventos.
+module "eventos" {
+  source = "../../modules/eventos"
+
+  project_id        = var.project_id
+  numero_proyecto   = data.google_project.este.number
+  region            = var.region
+  nombre            = local.nombre
+  url_api           = module.api.url
+  cuenta_invocadora = module.iam.cuentas["app-eventos"]
+  llave_kms         = module.kms.llaves["eventos"]
+  etiquetas         = local.etiquetas
+
+  # Sin el token de GitHub en la API, cada llamada de Scheduler fallaría.
+  programar_drift = var.lanzar_drift
+
+  # El tópico cifrado necesita que el agente de Pub/Sub ya pueda usar la
+  # llave, como pasó con los secretos.
+  depends_on = [google_project_service.apis, module.kms]
+}

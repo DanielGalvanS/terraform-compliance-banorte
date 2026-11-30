@@ -1,0 +1,68 @@
+# Configuración de Checkov, el análisis estático de validate.yml.
+#
+# Checkov complementa a la compuerta Rego, no la sustituye: la compuerta
+# decide sobre el plan real y Checkov lee el HCL con cientos de reglas
+# genéricas. Ver docs/compuerta.md.
+#
+# Cada omisión lleva su motivo. Una omisión sin motivo es un hallazgo
+# escondido; si el motivo deja de ser cierto, se quita de la lista.
+framework:
+  - terraform
+
+# Sin llave de Prisma Cloud no hay nada que descargar; así la ejecución no
+# depende de la red más allá de instalar el paquete.
+skip-download: true
+
+skip-check:
+  # --- Falsos positivos: Checkov no resuelve la configuración real ---
+
+  # Rotación de llaves KMS a 90 días o menos. rotation_period se calcula con
+  # each.value.rotacion_dias, que Checkov no evalúa, y lo da por ausente. dev
+  # declara 90 días para las tres llaves (environments/dev/main.tf).
+  - CKV_GCP_43
+  # La VPC "no define firewall". Las reglas viven en el módulo firewall, que
+  # recibe la red como variable; el grafo de Checkov no cruza esa referencia.
+  # La regla de denegar todo existe (modules/firewall/main.tf).
+  - CKV2_GCP_18
+
+  # --- Decisiones documentadas ---
+
+  # Bloqueo de retención (Bucket Lock) en el bucket de evidencia. Es
+  # irreversible; viene apagado en dev y se activa en producción
+  # (decisión 6 en docs/decisiones.md).
+  - CKV2_GCP_4
+  # Logs de acceso del bucket de evidencia. Las lecturas y escrituras ya
+  # quedan en los registros de auditoría de acceso a datos
+  # (google_project_iam_audit_config en modules/logging), que además son los
+  # que el sink copia a ese mismo bucket. Un bucket de logs aparte duplicaría
+  # la evidencia.
+  - CKV_GCP_62
+  # Artifact Registry con llave del cliente. Guarda imágenes construidas desde
+  # este repositorio público, no datos del cliente; CMEK obliga a recrear el
+  # repositorio. Los datos sensibles (Cloud SQL, discos, secretos) sí usan CMEK
+  # y CO-DB-02 lo exige.
+  - CKV_GCP_84
+  # SSL con certificado de cliente obligatorio. La instancia ya rechaza
+  # conexiones sin cifrar (ssl_mode = ENCRYPTED_ONLY) y solo tiene IP privada
+  # (CO-DB-01). Exigir certificado de cliente obliga a emitir, distribuir y
+  # rotar certificados para cada cliente (la API, las pruebas). Al conectar la
+  # API (DEV-43) se decidió usuario y contraseña sobre TLS: la contraseña vive
+  # en Secret Manager con CMEK y solo app-api la lee (docs/despliegue.md,
+  # paso 6).
+  - CKV_GCP_6
+  # Última versión mayor de PostgreSQL. Subir de versión mayor es una
+  # migración con ventana, no un cambio de una línea; se planea aparte.
+  - CKV_GCP_79
+
+  # --- Banderas de registro de PostgreSQL, pendientes ---
+  # Cambian la instancia desplegada (pgAudit además exige reinicio) y algunas
+  # generan mucho volumen o registran datos de las consultas. Hoy se registran
+  # conexiones y desconexiones; el resto se agrega en un cambio propio, con
+  # plan revisado.
+  - CKV_GCP_51  # log_checkpoints
+  - CKV_GCP_54  # log_lock_waits
+  - CKV_GCP_108 # log_hostname
+  - CKV_GCP_109 # log_min_messages
+  - CKV_GCP_110 # pgAudit
+  - CKV_GCP_111 # log_statement
+  - CKV2_GCP_13 # log_duration

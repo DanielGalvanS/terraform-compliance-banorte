@@ -4,14 +4,16 @@ name: Plan y veredicto
 # compuerta de políticas. El veredicto se publica como comentario del pull
 # request y se conserva como artefacto de evidencia.
 #
-# Corre en los PR que tocan infra/ o este archivo. Si faltan las variables de
-# GCP (por ejemplo en un fork), el job se salta; la compuerta se sigue
-# demostrando con los planes de ejemplo en policies.yml.
+# "Plan y veredicto del ambiente dev" es un check obligatorio de main. Por eso
+# el workflow corre en TODO PR, sin filtro de rutas: un check obligatorio que
+# no corre deja el PR esperando para siempre. El job "Detectar cambios de
+# infraestructura" decide si hace falta planear; si el PR no toca infra ni
+# políticas, el plan se salta (GitHub cuenta un job saltado como aprobado) y
+# el resumen lo dice. Si faltan las variables de GCP (por ejemplo en un fork),
+# también se salta; la compuerta se sigue demostrando con los planes de
+# ejemplo en policies.yml.
 on:
   pull_request:
-    paths:
-      - 'infra/**'
-      - '.github/workflows/plan.yml'
 
 permissions:
   contents: read
@@ -32,11 +34,73 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Job aparte y no un paso del plan: el plan hace fila en el grupo
+  # terraform-estado-dev-plan, y un PR que solo cambia docs no debe esperar
+  # detrás de planes reales ni arriesgarse a quedar cancelado como "el del
+  # medio" de la fila.
+  cambios:
+    name: Detectar cambios de infraestructura
+    runs-on: ubuntu-24.04
+    outputs:
+      aplica: ${{ steps.detectar.outputs.aplica }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # FALLA CERRADA: solo un "false" explícito salta el plan. Si git falla,
+      # la salida queda vacía y el plan corre.
+      - name: ¿El PR cambia infraestructura o políticas?
+        id: detectar
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          # HEAD es el merge del PR con la base; los tres puntos comparan
+          # contra el ancestro común, es decir, solo lo que trae el PR.
+          archivos="$(git diff --name-only "origin/${BASE_REF}...HEAD")"
+          relevantes="$(grep -E '^(infra/|\.github/workflows/plan\.yml$|\.github/actions/instalar-conftest/)' <<< "${archivos}" || true)"
+          if [ -n "${relevantes}" ]; then
+            echo "aplica=true" >> "$GITHUB_OUTPUT"
+            {
+              echo "### Se planea dev: el PR cambia infraestructura o políticas"
+              echo ""
+              echo '```'
+              echo "${relevantes}"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "aplica=false" >> "$GITHUB_OUTPUT"
+            echo "### No aplica: el PR no cambia infraestructura ni políticas" >> "$GITHUB_STEP_SUMMARY"
+            echo "No aplica: el PR no cambia infraestructura ni políticas."
+          fi
+
   plan:
     name: Plan y veredicto del ambiente dev
     runs-on: ubuntu-24.04
-    # Sin proveedor de identidad configurado no hay nada que planear.
-    if: vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+    needs: cambios
+    # Sin proveedor de identidad configurado no hay nada que planear. Tampoco
+    # si el PR no toca infra/ ni políticas. !cancelled() hace que corra aunque
+    # la detección haya fallado: ante la duda, se planea.
+    if: >-
+      !cancelled()
+      && vars.GCP_WORKLOAD_IDENTITY_PROVIDER != ''
+      && needs.cambios.outputs.aplica != 'false'
+    # Un solo plan a la vez contra el estado de dev, venga del PR que venga.
+    # Dos planes simultáneos se pelean por el bloqueo del estado ("Error
+    # acquiring the state lock ... 412") y el segundo falla. El grupo de arriba
+    # sigue cancelando los planes viejos de un mismo PR; este pone en fila los
+    # de PR distintos. No se cancela el que está en curso: cortarlo a medias
+    # deja el bloqueo tomado. GitHub guarda un solo pendiente por grupo: si se
+    # juntan tres, el del medio se cancela y basta con volver a lanzarlo.
+    #
+    # Literal y no ${{ env.AMBIENTE }}: el contexto env no existe aquí. Grupo
+    # propio, no el de apply.yml ni el de drift.yml: un plan encolado no debe
+    # cancelar un apply que espera aprobación. Contra ellos protege
+    # -lock-timeout.
+    concurrency:
+      group: terraform-estado-dev-plan
+      cancel-in-progress: false
     # Variables de Terraform. Vienen de las variables de GitHub (no secrets:
     # son identificadores, no credenciales). Las opcionales NO van aquí: ver el
     # paso "Variables opcionales de Terraform".
@@ -119,48 +183,314 @@ jobs:
           terraform plan -out=plan.bin -input=false -no-color -lock-timeout=5m
           terraform show -json plan.bin > plan.json
 
-      - name: Evaluar políticas
-        id: compuerta
+      # Resumen sin valores: dirección, tipo y acciones de cada recurso. Es lo
+      # único del plan que se publica. plan.json y plan.bin traen el estado
+      # previo en claro (llaves de API, certificados, IPs privadas) y el
+      # repositorio es público.
+      - name: Resumir los cambios
+        if: always() && hashFiles(format('infra/environments/{0}/plan.json', env.AMBIENTE)) != ''
         run: |
           set -euo pipefail
-          estado=0
-          infra/pipelines/scripts/policy_check.sh \
-            "infra/environments/${AMBIENTE}/plan.json" veredicto.json || estado=$?
-          echo "estado=${estado}" >> "$GITHUB_OUTPUT"
-          exit "${estado}"
+          jq '[.resource_changes[]? | {address, type, actions: .change.actions}]' \
+            "infra/environments/${AMBIENTE}/plan.json" > cambios.json
+
+      # Se evalúa dos veces el mismo plan.json:
+      #   1. con las políticas y el script del PR;
+      #   2. con las políticas y el script de la rama base (main).
+      # El job falla si CUALQUIERA no es "conforme". Así un PR no puede relajar
+      # las políticas que lo juzgan: si borra o afloja un control, la copia de
+      # main lo sigue aplicando. Endurecer sí funciona, porque las políticas
+      # del PR (más estrictas) también corren. Relajar una política se hace en
+      # un PR que no cambia infraestructura: entra con la aprobación de los
+      # dueños de infra/policies/ (CODEOWNERS) y rige a partir del siguiente.
+      - name: Evaluar políticas
+        id: compuerta
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -uo pipefail
+          plan="infra/environments/${AMBIENTE}/plan.json"
+
+          estado_pr=0
+          infra/pipelines/scripts/policy_check.sh "${plan}" veredicto.json || estado_pr=$?
+
+          # La copia de la base va fuera del workspace para que nada del PR la
+          # pise. Si no se puede preparar, cuenta como error: falla cerrada.
+          estado_base=0
+          base="${RUNNER_TEMP}/politicas-base"
+          if git fetch --no-tags --depth=1 origin \
+               "+refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}" \
+             && git worktree add --detach "${base}" "origin/${BASE_REF}"; then
+            "${base}/infra/pipelines/scripts/policy_check.sh" "${plan}" veredicto_base.json \
+              || estado_base=$?
+          else
+            echo "::error title=Sin políticas base::No se pudieron obtener las políticas de ${BASE_REF}"
+            estado_base=2
+          fi
+
+          echo "estado_pr=${estado_pr}" >> "$GITHUB_OUTPUT"
+          echo "estado_base=${estado_base}" >> "$GITHUB_OUTPUT"
+          echo "Políticas del PR: código ${estado_pr}. Políticas de ${BASE_REF}: código ${estado_base}."
+          if (( estado_pr != 0 || estado_base != 0 )); then
+            exit 1
+          fi
 
       # El veredicto se publica pase lo que pase: un bloqueo también es
-      # evidencia, y es justo la que el revisor necesita leer.
+      # evidencia, y es justo la que el revisor necesita leer. Si las dos
+      # evaluaciones coinciden se muestra una; si difieren, las dos.
       - name: Comentar el veredicto en el pull request
         if: always() && steps.compuerta.conclusion != 'skipped'
         uses: actions/github-script@v7
+        env:
+          BASE_REF: ${{ github.base_ref }}
         with:
           script: |
             const fs = require('fs')
-            if (!fs.existsSync('veredicto.json')) return
+            const leer = ruta => fs.existsSync(ruta) ? JSON.parse(fs.readFileSync(ruta, 'utf8')) : null
+            const pr = leer('veredicto.json')
+            const base = leer('veredicto_base.json')
+            if (!pr && !base) return
 
-            const veredicto = JSON.parse(fs.readFileSync('veredicto.json', 'utf8'))
             const simbolo = { conforme: '✅', bloqueado: '⛔', error: '⚠️' }
+            const seccion = (titulo, v) => {
+              const detalle = v.violaciones.length
+                ? ['', '| Control | Hallazgo |', '| --- | --- |',
+                   ...v.violaciones.map(x => `| \`${x.control}\` | ${x.mensaje} |`)].join('\n')
+                : ''
+              return [`### ${simbolo[v.resultado] ?? ''} ${titulo}: ${v.resultado}`, '', v.motivo, detalle].join('\n')
+            }
+            const firma = v => JSON.stringify([v.resultado, v.violaciones.map(x => x.mensaje).sort()])
+            const ramaBase = process.env.BASE_REF
 
-            const detalle = veredicto.violaciones.length
-              ? ['', '| Control | Hallazgo |', '| --- | --- |',
-                 ...veredicto.violaciones.map(v => `| \`${v.control}\` | ${v.mensaje} |`)].join('\n')
-              : ''
+            const partes = []
+            if (pr && base && firma(pr) === firma(base)) {
+              partes.push(seccion('Veredicto', pr), '',
+                `<sub>Mismo resultado con las políticas del PR y con las de \`${ramaBase}\`.</sub>`)
+            } else {
+              partes.push(pr ? seccion('Veredicto con las políticas del PR', pr)
+                             : '### ⚠️ Veredicto con las políticas del PR: no se pudo evaluar')
+              partes.push('')
+              partes.push(base ? seccion(`Veredicto con las políticas de \`${ramaBase}\``, base)
+                               : `### ⚠️ Veredicto con las políticas de \`${ramaBase}\`: no se pudo evaluar`)
+              partes.push('', '<sub>El PR pasa solo si las dos evaluaciones son conformes.</sub>')
+            }
+            const ref = pr ?? base
+            partes.push('', `<sub>commit \`${ref.commit.slice(0, 8)}\` · ${ref.fecha}</sub>`)
 
             await github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,
               repo: context.repo.repo,
-              body: [
-                `### ${simbolo[veredicto.resultado] ?? ''} Veredicto: ${veredicto.resultado}`,
-                '',
-                veredicto.motivo,
-                detalle,
-                '',
-                `<sub>commit \`${veredicto.commit.slice(0, 8)}\` · ${veredicto.fecha}</sub>`,
-              ].join('\n'),
+              body: partes.join('\n'),
             })
 
+      # LA COMPUERTA TIENE DOS VEREDICTOS, EL AVISO UNO
+      # Desde DEV-42 el plan se evalúa con las políticas del PR y con las de
+      # la base, y el PR solo pasa si las dos son conformes. Avisar solo del
+      # veredicto del PR dejaría mudo justo el caso que esa doble evaluación
+      # existe para atrapar: un PR que afloja un control sale conforme con sus
+      # propias políticas, y lo bloquean las de la base.
+      #
+      # Por eso se elige el veredicto que explica el bloqueo, y si el que
+      # manda es el de la base se dice por qué en el propio mensaje.
+      - name: Elegir el veredicto que se avisa
+        id: aviso
+        if: always() && steps.compuerta.conclusion != 'skipped'
+        run: |
+          set -uo pipefail
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, sys
+
+          def resultado(ruta):
+              try:
+                  with open(ruta, encoding="utf-8") as archivo:
+                      return json.load(archivo).get("resultado", "error")
+              except FileNotFoundError:
+                  return "ausente"
+              except Exception:
+                  return "error"
+
+          pr, base = resultado("veredicto.json"), resultado("veredicto_base.json")
+          print(f"Veredicto del PR: {pr}. Veredicto de la base: {base}.", file=sys.stderr)
+
+          def interesa(valor):
+              return valor not in ("conforme", "ausente")
+
+          if interesa(pr):
+              # El del PR trae los hallazgos que hay que corregir.
+              print("archivo=veredicto.json")
+          elif interesa(base):
+              print("archivo=veredicto_base.json")
+              print("nota=:rotating_light: *Las políticas del PR aprueban este plan; "
+                    "las de la base lo bloquean.* El aviso muestra el veredicto de la "
+                    "base: revisa si el PR debilita un control.")
+          else:
+              # Conforme por ambas: el action no enviará nada, pero necesita
+              # un archivo para decidirlo.
+              print("archivo=veredicto.json")
+          PY
+
+      # Sin el secret configurado el paso deja un ::warning y sigue: la
+      # compuerta ya decidió antes de llegar aquí, y un webhook caído no debe
+      # volver rojo un PR conforme ni tapar un bloqueo.
+      - name: Avisar a Slack
+        if: always() && steps.aviso.outputs.archivo != ''
+        uses: ./.github/actions/notificar-slack
+        with:
+          webhook: ${{ secrets.SLACK_WEBHOOK_HALLAZGOS }}
+          veredicto: ${{ steps.aviso.outputs.archivo }}
+          nota: ${{ steps.aviso.outputs.nota }}
+          ambiente: ${{ env.AMBIENTE }}
+          url_pr: ${{ github.event.pull_request.html_url }}
+          titulo_pr: ${{ github.event.pull_request.title }}
+          url_ejecucion: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+      # DESPUÉS DEL VEREDICTO: REGISTRO EN LA API Y AGENTE
+      # Nada de lo que sigue decide: la compuerta ya terminó, con su código de
+      # salida, en el paso "Evaluar políticas". Por eso estos pasos llevan
+      # continue-on-error: si la API no responde o Gemini está saturado, queda
+      # un aviso en la corrida, pero un PR conforme no se vuelve rojo ni uno
+      # bloqueado se vuelve verde.
+      #
+      # La URL sale del estado de Terraform, que este job ya leyó para planear:
+      # así no hay otra variable de GitHub que mantener a mano.
+      - name: URL de la API
+        id: api
+        if: always() && steps.compuerta.conclusion != 'skipped'
+        continue-on-error: true
+        working-directory: infra/environments/${{ env.AMBIENTE }}
+        run: |
+          set -euo pipefail
+          url="$(terraform output -raw url_api)"
+          case "${url}" in
+            https://*) echo "url=${url}" >> "$GITHUB_OUTPUT" ;;
+            *)
+              echo "::warning title=Sin URL de la API::El estado no trae la salida url_api; no se registra la corrida."
+              exit 1
+              ;;
+          esac
+
+      # ID token de Google para ci-plan, con la audiencia de la API. La API lo
+      # acepta con rol Pipeline (AUTH_SERVICIOS): agregar registros, nunca
+      # decidir ni cambiar nada. Vence en una hora y no se guarda en ningún lado.
+      - name: Token para la API (ci-plan, rol Pipeline)
+        id: token_api
+        if: always() && steps.api.outputs.url != ''
+        continue-on-error: true
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT_PLAN }}
+          token_format: id_token
+          id_token_audience: compliance-ops-api
+          id_token_include_email: true
+
+      # Se registra el mismo veredicto que se avisa: el que explica el bloqueo.
+      # La corrida va siempre (conforme, bloqueado o error); los hallazgos solo
+      # cuando hay violaciones. Los dos scripts son idempotentes: volver a
+      # lanzar el job no duplica nada.
+      - name: Registrar la corrida y los hallazgos en la API
+        if: always() && steps.token_api.outputs.id_token != ''
+        continue-on-error: true
+        env:
+          API_TOKEN: ${{ steps.token_api.outputs.id_token }}
+          API: ${{ steps.api.outputs.url }}
+          PR: ${{ github.event.pull_request.number }}
+          ARCHIVO: ${{ steps.aviso.outputs.archivo }}
+        run: |
+          set -uo pipefail
+          archivo="${ARCHIVO:-veredicto.json}"
+          estado=0
+          python3 scripts/hallazgos/registrar_corrida.py "${archivo}" \
+            --api "${API}" --pr "${PR}" || estado=1
+          if [ -f "${archivo}" ]; then
+            python3 scripts/hallazgos/cargar_veredicto.py "${archivo}" \
+              --api "${API}" --pr "${PR}" || estado=1
+          fi
+          if [ "${estado}" -ne 0 ]; then
+            echo "::warning title=Registro en la API::La corrida o sus hallazgos no quedaron en la API. El veredicto no cambia; revisa el log de este paso."
+          fi
+          exit "${estado}"
+
+      # EL AGENTE (RF-08 del reto, DEV-46)
+      # Corre solo cuando la compuerta bloqueó: explica cada violación, la
+      # prioriza y sugiere la remediación en un comentario del PR. No puede
+      # desbloquear nada, porque cuando corre el job ya falló; y si el agente
+      # falla, el PR sigue bloqueado, que es la regla segura.
+      #
+      # Al modelo solo llega la vista saneada del plan (apps/agent/agente/
+      # sanitizar.py): tipos, puertos, rangos y nombres de etiqueta, nunca
+      # valores de secretos ni correos. La llave es de AI Studio y vive en el
+      # secret GOOGLE_API_KEY; sin el secret, el agente no corre y se dice.
+      # Aquí no registra su decisión en la API: ci-plan tiene rol Pipeline, no
+      # Agente, y darle los dos mezclaría quién hace qué.
+      - name: ¿Corre el agente?
+        id: agente_aplica
+        if: always() && steps.aviso.outputs.archivo != ''
+        env:
+          ARCHIVO: ${{ steps.aviso.outputs.archivo }}
+          HAY_LLAVE: ${{ secrets.GOOGLE_API_KEY != '' }}
+        run: |
+          set -uo pipefail
+          resultado="$(jq -r '.resultado // "error"' "${ARCHIVO}" 2>/dev/null || echo error)"
+          if [ "${resultado}" != "bloqueado" ]; then
+            echo "Veredicto ${resultado}: no hay violaciones que explicar; el agente no corre."
+          elif [ "${HAY_LLAVE}" != "true" ]; then
+            echo "::warning title=Agente sin llave::Falta el secret GOOGLE_API_KEY; el agente no corre. El PR sigue bloqueado por la compuerta."
+          else
+            echo "corre=si" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v5
+        if: always() && steps.agente_aplica.outputs.corre == 'si'
+        continue-on-error: true
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: apps/agent/requirements.txt
+
+      - name: Agente — explicar y priorizar las violaciones
+        id: agente
+        if: always() && steps.agente_aplica.outputs.corre == 'si'
+        continue-on-error: true
+        working-directory: apps/agent
+        env:
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          ARCHIVO: ${{ steps.aviso.outputs.archivo }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: |
+          set -uo pipefail
+          python -m pip install --disable-pip-version-check --quiet -r requirements.txt
+          python -m agente analizar \
+            --veredicto "${GITHUB_WORKSPACE}/${ARCHIVO}" \
+            --plan "${GITHUB_WORKSPACE}/infra/environments/${AMBIENTE}/plan.json" \
+            --ambiente Dev --origen Plan \
+            --salida "${GITHUB_WORKSPACE}/decision.json" \
+            --comentario "${GITHUB_WORKSPACE}/comentario_agente.md"
+
+      # El comentario se publica también cuando el agente falló: la CLI lo
+      # escribe igual, y que el agente no pudo opinar es algo que el revisor
+      # debe saber.
+      - name: Comentar el análisis del agente
+        if: always() && hashFiles('comentario_agente.md') != ''
+        continue-on-error: true
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('fs')
+            const cuerpo = fs.readFileSync('comentario_agente.md', 'utf8').trim()
+            if (!cuerpo) return
+            await github.rest.issues.createComment({
+              issue_number: context.issue.number,
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              body: cuerpo,
+            })
+
+      # Solo el veredicto, el resumen sin valores y la decisión del agente
+      # (que solo trae lo que ya dice el veredicto más su explicación). Nunca
+      # plan.json ni plan.bin: el repositorio es público y cualquiera descarga
+      # artefactos.
       - name: Publicar evidencia
         if: always()
         uses: actions/upload-artifact@v4
@@ -168,5 +498,8 @@ jobs:
           name: veredicto-${{ github.event.pull_request.number }}
           path: |
             veredicto.json
-            infra/environments/${{ env.AMBIENTE }}/plan.json
+            veredicto_base.json
+            cambios.json
+            decision.json
+          if-no-files-found: ignore
           retention-days: 90

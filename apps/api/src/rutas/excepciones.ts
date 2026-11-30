@@ -50,6 +50,34 @@ const respuestasDecision = {
   422: ErrorValidacion,
 }
 
+/**
+ * Completa la excepción con los datos del control, su estado vigente y su
+ * vigencia. Nada de esto se guarda: el nombre, el marco y la severidad se
+ * toman del catálogo al leer, para que una excepción no congele una
+ * descripción obsoleta, y los días restantes cambian solos cada día.
+ *
+ * Se exporta para que el reporte de cumplimiento la complete igual que la
+ * lista de excepciones.
+ */
+export function completarExcepcion(
+  catalogo: Catalogo,
+  guardada: ExcepcionGuardada,
+  abiertos: readonly HallazgoGuardado[],
+): z.infer<typeof Excepcion> {
+  const control = catalogo.controles.find((c) => c.codigo === guardada.control)
+  const { estadoGuardado, solicitanteSujeto: _, ...resto } = guardada
+  return {
+    ...resto,
+    controlNombre: control?.titulo ?? 'Control desconocido',
+    marco: control?.mapeo[0]?.marco ?? '—',
+    severidad: control?.severidad ?? 'Media',
+    estado: estadoVigente(estadoGuardado, guardada.venceEl),
+    diasRestantes: diasRestantes(guardada),
+    porVencer: porVencer(guardada),
+    hallazgosAfectados: abiertos.filter((h) => cubre(guardada, h)).length,
+  }
+}
+
 export function rutasExcepciones(
   catalogo: Catalogo,
   repositorio: ExcepcionesRepositorio,
@@ -62,29 +90,8 @@ export function rutasExcepciones(
       (h) => h.estado === 'Abierto' || h.estado === 'En remediación',
     )
 
-  /**
-   * Completa la excepción con los datos del control, su estado vigente y su
-   * vigencia. Nada de esto se guarda: el nombre, el marco y la severidad se
-   * toman del catálogo al leer, para que una excepción no congele una
-   * descripción obsoleta, y los días restantes cambian solos cada día.
-   */
-  const completar = (
-    guardada: ExcepcionGuardada,
-    abiertos: readonly HallazgoGuardado[],
-  ): z.infer<typeof Excepcion> => {
-    const control = catalogo.controles.find((c) => c.codigo === guardada.control)
-    const { estadoGuardado, solicitanteSujeto: _, ...resto } = guardada
-    return {
-      ...resto,
-      controlNombre: control?.titulo ?? 'Control desconocido',
-      marco: control?.mapeo[0]?.marco ?? '—',
-      severidad: control?.severidad ?? 'Media',
-      estado: estadoVigente(estadoGuardado, guardada.venceEl),
-      diasRestantes: diasRestantes(guardada),
-      porVencer: porVencer(guardada),
-      hallazgosAfectados: abiertos.filter((h) => cubre(guardada, h)).length,
-    }
-  }
+  const completar = (guardada: ExcepcionGuardada, abiertos: readonly HallazgoGuardado[]) =>
+    completarExcepcion(catalogo, guardada, abiertos)
 
   const listar = async (filtro: z.infer<typeof FiltroExcepciones>) => {
     const { porVencer: soloPorVencer, ...resto } = filtro

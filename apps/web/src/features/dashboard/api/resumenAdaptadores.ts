@@ -4,6 +4,9 @@ import type { FrameworkScore, Kpi } from '../model'
 /** Bajo esta cobertura el gráfico dibuja el marco como advertencia. */
 export const UMBRAL_ADVERTENCIA = 90
 
+/** Las tarjetas de KPI que `conHallazgosReales` llena con la API. */
+export const KPIS_DE_LA_API: ReadonlySet<string> = new Set(['open-findings'])
+
 /**
  * Sustituye la tarjeta de hallazgos abiertos por las cifras de la API.
  *
@@ -14,7 +17,7 @@ export const UMBRAL_ADVERTENCIA = 90
  */
 export function conHallazgosReales(kpis: Kpi[], resumen: RespuestaResumen): Kpi[] {
   return kpis.map((kpi) =>
-    kpi.id === 'open-findings'
+    KPIS_DE_LA_API.has(kpi.id)
       ? {
           ...kpi,
           value: String(resumen.hallazgosAbiertos),

@@ -327,3 +327,34 @@ qa o prod.
 
 **El despliegue solo cambia la imagen** (`gcloud run deploy --image`). Si
 cambiara variables o escalado, Terraform vería diferencias en cada plan.
+
+## 22. Slack avisa de hallazgos y drift, no de aprobaciones
+
+Hay dos canales y no tres: `#cmp-hallazgos` y `#cmp-drift`. Las excepciones
+solicitadas y decididas no se avisan.
+
+**Por qué.** Un tablero es *pull* y una notificación es *push*; la segunda solo
+se gana el lugar cuando no enterarse a tiempo cuesta algo y nadie está mirando.
+En los tres eventos de aprobación alguien ya tiene motivo para mirar: pidió una
+excepción y espera respuesta, o lanzó un despliegue. La pantalla de
+aprobaciones los cubre, y el environment de GitHub ya manda su propio correo
+cuando un apply espera: avisarlo otra vez sería duplicar.
+
+Además, cada canal nuevo diluye la atención de los que sí traen señal. Dos
+canales que se leen valen más que cuatro, uno de ellos flojo, que entrenan a la
+gente a ignorarlos todos. Por el mismo motivo el drift no repite el aviso
+mientras el problema sea el mismo.
+
+**El hueco que esto deja.** Una excepción caduca sola a los 90 días y nadie se
+entera hasta que un pull request se bloquea de sorpresa. El tablero no ayuda,
+porque nadie abre una pantalla para vigilar algo que todavía no pasó. Ese sí
+pide un aviso, de un trabajo programado diario.
+
+**Por qué tampoco eso se construyó todavía.** Cuando se tomó esta decisión la
+API guardaba en memoria y las excepciones se perdían al reiniciar. Desde DEV-43
+persisten en Cloud SQL, así que el avisador de vencimientos ya es viable; queda
+como pendiente, fuera del MVP.
+
+**Lo que no cambia esta decisión:** aprobar desde Slack sigue fuera de alcance,
+por la decisión 11; la aprobación que bloquea vive en el environment de GitHub.
+

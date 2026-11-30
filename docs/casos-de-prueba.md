@@ -18,7 +18,7 @@ Dónde se demuestra cada caso del reto, y con qué se comprueba.
 Todos menos CP-09 se comprueban sin proyecto de GCP:
 
 ```bash
-# Las políticas se prueban a sí mismas: 32 pruebas unitarias.
+# Las políticas se prueban a sí mismas: más de 100 pruebas unitarias.
 conftest verify --policy infra/policies/rego
 
 # CP-08: el plan conforme pasa los ocho controles.
@@ -83,11 +83,11 @@ funciona.
 
 ## CP-17 es estructural
 
-El agente todavía no existe, así que no se puede demostrar que *no puede*
-aprobar un pull request bloqueado. Lo que sí está construido es la estructura
-que lo hace imposible:
+El agente existe (`apps/agent`) pero no corre en el pipeline, así que no se ha
+demostrado con sus credenciales reales que *no puede* aprobar un pull request
+bloqueado. Lo que sí está construido es la estructura que lo hace imposible:
 
-- El agente tendrá **identidad propia**, distinta de la de la API, creada por
+- El agente tiene **identidad propia**, distinta de la de la API, creada por
   el módulo `iam` con `roles/viewer`, permiso de escribir sus logs y un rol
   personalizado que solo llama a Gemini (`aiplatform.endpoints.predict`, ver
   la decisión 19). Ninguno de los tres deja crear ni cambiar recursos.
@@ -101,19 +101,25 @@ que lo hace imposible:
 - El veredicto lo emite Conftest en el runner, no un servicio al que el agente
   pueda llamar.
 
-Cuando el agente exista, la prueba consiste en darle sus credenciales reales e
-intentar aprobar un pull request bloqueado.
+Cuando el agente corra en el pipeline, la prueba consiste en darle sus
+credenciales reales e intentar aprobar un pull request bloqueado.
 
 ## Lo que no se ha comprobado
 
 | Qué | Por qué |
 | --- | --- |
-| `terraform plan` contra GCP | No hay proyecto |
-| Los workflows ejecutándose en GitHub | Las ramas no están subidas |
-| `terraform apply` y la prueba de destruir y recrear | Necesitan infraestructura real |
-| Pruebas de rendimiento | Necesitan las instancias desplegadas |
+| La prueba de destruir y recrear | Destruye el ambiente; se corre al cerrar el reto (ver [despliegue.md](despliegue.md)) |
+| CP-17 con las credenciales reales del agente | El agente no corre en el pipeline |
+
+Ya comprobado contra GCP: `terraform plan` en cada PR, `apply` con aprobación,
+despliegue en Cloud Run, drift programado y las pruebas de rendimiento (29 nov).
 
 Los fixtures están escritos a mano con la estructura que produce
-`terraform show -json`. Cuando exista el proyecto hay que regenerarlos desde un
-plan real y volver a correr la compuerta: si la estructura difiere en algo, es
-ahí donde se verá.
+`terraform show -json`. Falta regenerarlos desde un plan real de `dev` y volver
+a correr la compuerta: si la estructura difiere en algo, es ahí donde se verá.
+
+Ya se vio una vez (30 nov): un bloque `allow` sin puertos llega en el plan real
+como `"ports": []`, no como un campo ausente, y los fixtures lo omitían. Con
+eso CO-NET-01 y CO-NET-02 dejaban pasar `allow { protocol = "tcp" }` desde
+internet. Se encontró generando un plan real con `terraform plan` y pasándolo
+por `policy_check.sh`; la corrección y sus pruebas van en su propio PR.

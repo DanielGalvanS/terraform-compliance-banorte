@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { leerServicios } from './auth/verificador.ts'
 
 /**
  * Configuración del proceso. Se valida al arrancar: un servicio que arranca
@@ -42,6 +43,33 @@ const esquema = z.object({
   AUTH_JWKS_URL: z.url().optional(),
   AUTH_EMISOR: z.string().optional(),
   AUTH_AUDIENCIA: z.string().optional(),
+  /**
+   * Cuentas de servicio de Google que pueden llamar a la API, y con qué rol:
+   * `correo=Pipeline,correo=Agente`. Se identifican con un ID token de Google
+   * (en GitHub Actions, por Workload Identity Federation). Sin esta variable,
+   * ninguna cuenta de servicio entra.
+   */
+  AUTH_SERVICIOS: z.string().optional(),
+  /** La audiencia que deben traer esos tokens: un token para otro servicio no sirve aquí. */
+  AUTH_SERVICIOS_AUDIENCIA: z.string().min(1).default('compliance-ops-api'),
+  /** Ambiente que registra la API en los hallazgos que detecta ella misma (cambios en GCP). */
+  AMBIENTE: z.enum(['Dev', 'QA', 'Prod']).default('Dev'),
+  /**
+   * Webhook de Slack para avisar de cambios hechos fuera de Terraform. Es un
+   * secreto: en Cloud Run llega de Secret Manager. Sin él, no se avisa.
+   */
+  SLACK_WEBHOOK_DRIFT: z.url().optional(),
+  /**
+   * Token de GitHub de grano fino, solo con Actions de este repositorio, para
+   * lanzar drift.yml. Es un secreto: llega de Secret Manager. Sin él, la API
+   * registra los cambios pero no lanza el drift.
+   */
+  GITHUB_TOKEN_DRIFT: z.string().min(20).optional(),
+  /** `dueño/repositorio` donde vive drift.yml. */
+  GITHUB_REPOSITORIO: z
+    .string()
+    .regex(/^[\w.-]+\/[\w.-]+$/, 'Debe ser dueño/repositorio')
+    .optional(),
 }).superRefine((c, contexto) => {
   // Los usuarios de demostración aceptan una contraseña conocida. Junto a
   // datos reales serían una puerta abierta, así que esa combinación no arranca.
@@ -50,6 +78,20 @@ const esquema = z.object({
       code: 'custom',
       path: ['AUTH_MODO'],
       message: 'El modo local no se permite con base de datos real; usa AUTH_MODO=jwks',
+    })
+  }
+  if (c.AUTH_SERVICIOS !== undefined) {
+    try {
+      leerServicios(c.AUTH_SERVICIOS)
+    } catch (error) {
+      contexto.addIssue({ code: 'custom', path: ['AUTH_SERVICIOS'], message: (error as Error).message })
+    }
+  }
+  if (c.GITHUB_TOKEN_DRIFT !== undefined && c.GITHUB_REPOSITORIO === undefined) {
+    contexto.addIssue({
+      code: 'custom',
+      path: ['GITHUB_REPOSITORIO'],
+      message: 'Con GITHUB_TOKEN_DRIFT hace falta saber a qué repositorio pedirle el drift',
     })
   }
   if (c.AUTH_MODO === 'jwks') {

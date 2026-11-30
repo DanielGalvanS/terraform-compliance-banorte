@@ -19,15 +19,36 @@ Copiarlo a la base habría sido más cómodo de consultar y habría acabado
 discrepando: la API mostraría controles que ya no bloquean, o al revés. La
 fuente de verdad es el archivo que firma Cumplimiento en el Gate 1.
 
-## Todavía no hay base de datos
+## Base de datos
 
-`db/esquema.ts` define las diez tablas con Drizzle, listas para cuando exista
-el proyecto de GCP. Mientras tanto los hallazgos viven en memoria.
+Con `DATABASE_URL`, hallazgos, excepciones y decisiones del agente viven en
+Postgres (Cloud SQL en `dev`); sin ella, en memoria con datos de ejemplo, que
+es como corre en local y en las pruebas. Las rutas no saben cuál usan: las dos
+versiones cumplen el mismo contrato, y `test/repositorios.test.ts` corre las
+mismas pruebas contra ambas.
 
-`GET /salud` lo dice sin rodeos: `persistencia: false` significa que lo que
-sirve la API son datos de ejemplo. La evidencia puede ir al bucket aunque no
-haya base: ver «Evidencia». Conectar Postgres es añadir una
-implementación de `HallazgosRepositorio`; las rutas no cambian.
+- **Esquema:** `src/db/esquema.ts` (Drizzle) y `src/db/migraciones/*.sql`, que
+  deben coincidir. Solo lo que la API guarda; el catálogo sigue en
+  `mappings.yaml` y la evidencia en el bucket.
+- **Migraciones:** se aplican al arrancar, en orden y una sola vez, con un
+  candado para que dos instancias no migren a la vez. Una migración aplicada
+  no se edita: la API se niega a arrancar si detecta que cambió. Un cambio va
+  en un archivo nuevo.
+- **Sin datos de ejemplo.** Con base real, la API arranca vacía: lo que se ve
+  es la postura real. Los hallazgos llegan por `POST /hallazgos`; para cargar
+  los de un veredicto real de la compuerta, ver
+  `scripts/hallazgos/cargar_veredicto.py` (docs/despliegue.md, paso 6).
+- **Si la base no responde al arrancar**, la API no arranca y Cloud Run sigue
+  con la revisión anterior.
+
+`GET /salud` dice `persistencia: true` cuando hay base.
+
+Para correr las pruebas de Postgres en local hace falta una base que se pueda
+borrar entera:
+
+```bash
+PRUEBAS_DATABASE_URL=postgres://postgres@127.0.0.1:5432/pruebas npm test --workspace @compliance-ops/api
+```
 
 ## Idempotencia
 
@@ -42,7 +63,9 @@ de incumplimientos que luego se reporta al auditor.
 | Método | Ruta | Para qué |
 | --- | --- | --- |
 | GET | `/salud` | Vida del servicio y si hay persistencia (pública) |
+| GET | `/documentacion` | OpenAPI navegable (pública) |
 | POST | `/api/v1/sesion` | Inicia sesión con un usuario de demostración; solo en modo local (pública) |
+| GET | `/api/v1/yo` | Usuario del token y sus permisos |
 | GET | `/api/v1/resumen` | Cifras de portada |
 | GET | `/api/v1/marcos` | Marcos en alcance |
 | GET | `/api/v1/controles` | Controles y su mapeo; filtra por `?marco=` |
@@ -57,11 +80,19 @@ de incumplimientos que luego se reporta al auditor.
 | POST | `/api/v1/excepciones/:id/rechazar` | La rechaza: pasa a `Rechazada` |
 | POST | `/api/v1/excepciones/:id/revocar` | La revoca: pasa a `Revocada`; solo Compliance Lead |
 | GET | `/api/v1/evidencia` | Registro de evidencia y si la cadena está íntegra; filtra por `?tipo=` y `?objetoId=` |
+| GET | `/api/v1/reportes/cumplimiento` | Reporte para auditoría: hallazgos, cobertura, excepciones y evidencia del periodo; filtra por `?marco=`, `?ambiente=`, `?desde=`, `?hasta=`; `?formato=csv` lo entrega como adjunto |
+| GET | `/api/v1/recursos` | Inventario de recursos con su estado calculado; filtra por `?modulo=`, `?ambiente=` y `?buscar=` |
 | POST | `/api/v1/decisiones` | El agente registra la decisión de una ejecución; solo rol Agente |
 | GET | `/api/v1/decisiones` | Decisiones del agente; filtra por `?ejecucionId=` y `?estado=` |
 | GET | `/api/v1/decisiones/:id` | Una decisión |
+| POST | `/api/v1/ejecuciones` | El pipeline registra una corrida (plan, apply, despliegue o drift); idempotente por `clave`; solo rol Pipeline |
+| GET | `/api/v1/ejecuciones` | Corridas del pipeline, la más reciente primero; filtra por `?tipo=`, `?resultado=`, `?ambiente=` y `?pullRequest=` |
+| GET | `/api/v1/ejecuciones/:id` | Una corrida |
+| POST | `/api/v1/eventos-gcp` | Pub/Sub entrega un cambio hecho a mano en GCP (audit log): se registra como hallazgo de origen «Evento», se avisa a Slack y se lanza el drift; solo rol Pipeline |
+| POST | `/api/v1/drift/lanzar` | Cloud Scheduler pide el drift cada hora; la API lanza `drift.yml` en GitHub; solo rol Pipeline |
 
-Siguen pendientes las aprobaciones de despliegue.
+Las aprobaciones de despliegue no pasan por la API: viven en el environment
+`dev` de GitHub (decisión 11 de `docs/decisiones.md`).
 
 ## Decidir una excepción
 
@@ -232,8 +263,9 @@ transacción.
 
 ### Lo que falta
 
-- Probar contra GCP real: `almacenGcs` se prueba con un cliente falso, porque
-  aún no hay proyecto.
+- Las pruebas de `almacenGcs` usan un cliente falso. En `dev` la API desplegada
+  escribe en el bucket real (`EVIDENCIA_BUCKET` lo fija
+  `infra/environments/dev`).
 - En producción, `bloquear_retencion = true` cuando Cumplimiento confirme el
   plazo. Mientras no se bloquee, la retención la puede acortar un
   administrador.
@@ -258,6 +290,9 @@ La tabla vive en `src/model/permisos.ts`:
 | Cambiar estado de hallazgo | ✓ | ✓ | ✓ | | | |
 | Registrar hallazgo | ✓ | | | | | ✓ |
 | Registrar decisión del agente | | | | | ✓ | |
+| Registrar corrida del pipeline | | | | | | ✓ |
+| Registrar cambio hecho en GCP | | | | | | ✓ |
+| Lanzar el drift | | | | | | ✓ |
 
 - El **Auditor solo lee**: si pudiera cambiar algo, dejaría de ser
   independiente de lo que audita.
@@ -286,9 +321,26 @@ pregunta ahí qué puede mostrar.
 En dev, la API pasa a `jwks` con `login_real = true` en Terraform. El orden
 para hacerlo sin dejar a nadie fuera está en `docs/despliegue.md` («Paso 5»).
 
-**Pendiente:** el agente y el pipeline todavía no llaman a la API desplegada.
-Cuando lo hagan, sus tokens serán los de su cuenta de servicio (de Google, sin
-claim `rol`) y habrá que mapear cada cuenta a su rol.
+### Cuentas de servicio
+
+El pipeline se identifica con un **ID token de Google de su cuenta de
+servicio** (`ci-plan`, `ci-apply`), que GitHub Actions obtiene por Workload
+Identity Federation: sin llaves, sin contraseñas y con una hora de vida. Se
+acepta junto al modo `jwks` o `local`; cada token vale solo con su emisor.
+
+- `AUTH_SERVICIOS` lista las cuentas y su rol: `correo=Pipeline,correo=Agente`.
+  Solo esos dos roles: una máquina nunca decide excepciones ni cambia estados.
+  El rol lo pone la lista, no el token. Sin la variable, ninguna cuenta entra.
+- `AUTH_SERVICIOS_AUDIENCIA` (por defecto `compliance-ops-api`): un token
+  emitido para otro servicio no sirve aquí.
+- Para pedir el token, el principal de Workload Identity necesita
+  `roles/iam.serviceAccountOpenIdTokenCreator` sobre la cuenta (lo da
+  `scripts/bootstrap/gcp_pipeline.sh`).
+
+Lo que queda registrado lleva el correo de la cuenta en `registradaPor`. Como
+`ci-plan` la puede usar cualquier pull request del repositorio, una corrida
+registrada por `ci-plan` es informativa; las de apply y despliegue las manda
+`ci-apply`, que solo existe dentro del environment con aprobación.
 
 ### Modo local: usuarios de demostración
 
@@ -347,3 +399,24 @@ llegue y la API cierre en orden.
 El job **Imágenes de Cloud Run** del workflow `aplicaciones.yml` la construye,
 la arranca y comprueba `/salud` y el cierre con `SIGTERM` en cada PR. No la
 publica: eso lo hace el despliegue.
+
+## Cambios hechos a mano en GCP
+
+`infra/modules/eventos` manda a `POST /eventos-gcp`, por Pub/Sub, cada cambio
+de administración que hizo una persona. La API lo convierte en hallazgo de
+origen «Evento» (`src/model/cambiosNube.ts`): quién, qué método, sobre qué
+recurso y cuándo, con severidad por tipo de cambio (IAM crítica; red, datos,
+llaves, secretos y borrados, alta; lo demás, media). Reentregar la misma
+entrada no duplica nada (`insertId` como clave). Lo ilegible, o lo que hizo
+una cuenta de servicio, se confirma con 200 sin registrar: con un error,
+Pub/Sub lo reintentaría para siempre.
+
+Después avisa y pide el drift (`src/servicios/avisos.ts`). Los dos son
+opcionales y nunca tumban la API:
+
+| Variable | Qué activa |
+| --- | --- |
+| `SLACK_WEBHOOK_DRIFT` | Aviso en Slack con quién, qué y cuándo. Es un secreto (Secret Manager) |
+| `GITHUB_TOKEN_DRIFT` y `GITHUB_REPOSITORIO` | Lanzar `drift.yml` al llegar un cambio y en `POST /drift/lanzar`. Token de grano fino, solo Actions de este repositorio. Una ráfaga de cambios lanza una sola revisión |
+| `AMBIENTE` | Ambiente que se registra en esos hallazgos (por omisión `Dev`) |
+

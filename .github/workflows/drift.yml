@@ -16,7 +16,13 @@ name: Drift
 #
 # Qué NO detecta: recursos creados a mano que Terraform no administra (por
 # ejemplo una regla de firewall nueva hecha en la consola). Solo vigila lo que
-# está en el estado.
+# está en el estado. Eso, y quién hizo cada cambio, lo cubre el audit log:
+# infra/modules/eventos lo entrega a la API en minutos.
+#
+# Quién lo lanza: Cloud Scheduler cada hora, a través de la API, porque el
+# cron de GitHub se retrasa horas (RF-03). La API también lo lanza al recibir
+# un cambio hecho a mano. El cron de aquí queda de respaldo, por si la API o
+# Scheduler fallan.
 on:
   schedule:
     # Minuto 17 y no 0: a la hora en punto GitHub encola muchos workflows y
@@ -177,16 +183,128 @@ jobs:
               salida.write(f"resultado={resultado}\n")
           PY
 
+      # EL RUIDO ES EL ENEMIGO DEL CANAL
+      # Este workflow corre cada hora. Un drift que nadie resuelve en un día
+      # son 24 mensajes idénticos en Slack, y un canal así deja de leerse: el
+      # ruido no es una molestia, es lo que rompe el aviso como control.
+      #
+      # La huella resume QUÉ está mal (el conjunto de recursos y acciones), sin
+      # la fecha ni el número de ejecución. La clave de caché le añade el día:
+      #
+      #   - mismo problema, mismo día  -> hay entrada, no se repite el aviso
+      #   - mismo problema, día nuevo  -> no hay entrada, recuerda una vez
+      #   - problema distinto          -> huella distinta, avisa en el momento
+      #
+      # Se usa la caché y no un artefacto porque no hace falta conservarla: es
+      # un marcador, y perderlo solo provoca un aviso de más.
+      - name: Huella del problema
+        id: huella
+        if: always() && steps.reporte.conclusion == 'success'
+        run: |
+          set -uo pipefail
+          salida="$(python3 .github/actions/notificar-slack/payload.py \
+            drift-reporte.json infra/policies/mappings.yaml /dev/null 2>&1)" || {
+              echo "::warning title=Huella no calculada::${salida}"
+              exit 0
+            }
+          echo "valor=$(printf '%s\n' "${salida}" | sed -n 's/^huella=//p' | tail -1)" >> "$GITHUB_OUTPUT"
+          echo "dia=$(date -u +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+          # El contenido no se lee nunca: lo que importa es que la clave de
+          # caché exista. Pero el archivo tiene que existir para guardarla.
+          echo "avisado en la ejecución ${GITHUB_RUN_ID}" > .aviso-drift
+        env:
+          TIPO: drift
+
+      - name: Buscar si ya se avisó de esto hoy
+        id: marcador
+        if: always() && steps.huella.outputs.valor != ''
+        uses: actions/cache/restore@v4
+        with:
+          path: .aviso-drift
+          key: aviso-drift-${{ env.AMBIENTE }}-${{ steps.huella.outputs.valor }}-${{ steps.huella.outputs.dia }}
+          lookup-only: true
+
+      - name: Avisar a Slack
+        id: avisar
+        if: always() && steps.huella.outputs.valor != '' && steps.marcador.outputs.cache-hit != 'true'
+        uses: ./.github/actions/notificar-slack
+        with:
+          tipo: drift
+          webhook: ${{ secrets.SLACK_WEBHOOK_DRIFT }}
+          veredicto: drift-reporte.json
+          ambiente: ${{ env.AMBIENTE }}
+          url_ejecucion: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+
+      # Solo si el mensaje salió de verdad: si Slack falló, no se deja el
+      # marcador, y la corrida siguiente lo vuelve a intentar.
+      - name: Recordar que ya se avisó
+        if: always() && steps.avisar.outputs.enviado == 'si'
+        uses: actions/cache/save@v4
+        with:
+          path: .aviso-drift
+          key: aviso-drift-${{ env.AMBIENTE }}-${{ steps.huella.outputs.valor }}-${{ steps.huella.outputs.dia }}
+
+      # Solo el reporte, que lleva direcciones y acciones pero ningún valor.
+      # drift.json no se publica: trae el estado en claro (llaves de API,
+      # certificados, IPs privadas) y el repositorio es público.
       - name: Publicar evidencia
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: drift-${{ env.AMBIENTE }}-${{ github.run_id }}
-          path: |
-            drift-reporte.json
-            infra/environments/${{ env.AMBIENTE }}/drift.json
+          path: drift-reporte.json
           if-no-files-found: ignore
           retention-days: 90
+
+      # Registrar la corrida en la API, para que el historial y el tablero
+      # sepan cuándo fue la última revisión y qué encontró. Con un ID token de
+      # ci-plan (Workload Identity, sin llaves), que la API acepta con rol
+      # Pipeline. Si falla, el drift no cambia de resultado: solo se avisa.
+      - name: Token para la API
+        id: token_api
+        if: always() && steps.reporte.outputs.resultado != ''
+        continue-on-error: true
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT_PLAN }}
+          token_format: id_token
+          id_token_audience: compliance-ops-api
+          id_token_include_email: true
+
+      - name: Registrar la corrida en la API
+        if: always() && steps.token_api.outcome == 'success'
+        continue-on-error: true
+        env:
+          ID_TOKEN: ${{ steps.token_api.outputs.id_token }}
+          GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+          CORRIDA: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          url_api="$(gcloud run services describe "api-mdc-${AMBIENTE}" --project "${GCP_PROJECT_ID}" \
+            --region us-central1 --format 'value(status.url)')"
+          python3 - <<'PY' > ejecucion.json
+          import json, os, datetime
+          reporte = json.load(open("drift-reporte.json"))
+          print(json.dumps({
+              "clave": f"github:{os.environ['GITHUB_RUN_ID']}:{os.environ['GITHUB_RUN_ATTEMPT']}:drift",
+              "tipo": "drift",
+              "ambiente": os.environ["AMBIENTE"].capitalize(),
+              "resultado": reporte["resultado"],
+              "commit": os.environ["GITHUB_SHA"],
+              "lanzadaPor": os.environ["GITHUB_ACTOR"],
+              "recursos": [c["recurso"] for c in reporte.get("cambios", [])][:200],
+              "url": os.environ["CORRIDA"],
+              "fecha": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+          }))
+          PY
+          codigo="$(curl -sS -o respuesta.json -w '%{http_code}' -X POST "${url_api}/api/v1/ejecuciones" \
+            -H "Authorization: Bearer ${ID_TOKEN}" -H 'Content-Type: application/json' \
+            --data @ejecucion.json)"
+          case "${codigo}" in
+            200|201) echo "Corrida registrada en la API (${codigo})." ;;
+            *) echo "::warning title=Historial::La API respondió ${codigo}; la corrida no quedó registrada"; exit 1 ;;
+          esac
 
       # Al final, para que el reporte y la evidencia se publiquen siempre. Una
       # corrida fallida es la alerta: GitHub la marca en rojo y avisa por

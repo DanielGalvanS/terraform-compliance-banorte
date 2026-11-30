@@ -20,3 +20,8 @@ centro_costos    = "cc-0000"
 # ambiente, déjalo en false hasta crear los usuarios y la llave del navegador
 # con scripts/identidad/crear_usuarios.sh; después quita esta línea.
 # login_real = false
+
+# Base de datos de la API: activa por defecto. Solo al recrear el ambiente,
+# déjala en false hasta correr scripts/base/preparar_base_api.sh (el secreto
+# necesita un valor antes de que Cloud Run lo lea); después quita esta línea.
+# base_api = false

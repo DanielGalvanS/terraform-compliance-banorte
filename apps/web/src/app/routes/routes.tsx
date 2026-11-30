@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { AgentPage } from '@/features/agent'
 import { ApprovalsPage } from '@/features/approvals'
 import { DashboardPage } from '@/features/dashboard'
 import { EvidencePage } from '@/features/evidence'
@@ -14,8 +13,6 @@ export type Route = {
   id: string
   label: string
   icon: IconName
-  /** Pending-items count shown in the sidebar. */
-  badge?: number
   render: () => ReactNode
 }
 
@@ -30,30 +27,29 @@ export const routes: Route[] = [
     icon: 'dashboard',
     render: () => <DashboardPage />,
   },
-  { id: 'pipeline', label: 'Pipeline', icon: 'pipeline', badge: 3, render: () => <PipelinePage /> },
+  { id: 'pipeline', label: 'Pipeline', icon: 'pipeline', render: () => <PipelinePage /> },
   { id: 'inventory', label: 'Inventario', icon: 'inventory', render: () => <InventoryPage /> },
   {
     id: 'findings',
     label: 'Hallazgos y drift',
     icon: 'findings',
-    badge: 12,
     render: () => <FindingsPage />,
   },
   {
     id: 'exceptions',
     label: 'Excepciones',
     icon: 'shield',
-    badge: 2,
     render: () => <ExceptionsPage />,
   },
   {
     id: 'approvals',
     label: 'Aprobaciones',
     icon: 'approvals',
-    badge: 2,
     render: () => <ApprovalsPage />,
   },
-  { id: 'agent', label: 'Agente de IA', icon: 'agent', render: () => <AgentPage /> },
+  // Sin «Agente de IA»: la pantalla era solo de ejemplo y el agente no corre en
+  // el pipeline (Vertex pide cuenta de pago). Su trabajo se ve en la CLI de
+  // apps/agent. El código queda en features/agent para cuando corra.
   {
     id: 'performance',
     label: 'Rendimiento',

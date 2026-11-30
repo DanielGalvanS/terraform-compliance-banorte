@@ -18,6 +18,23 @@ jobs:
   verificar:
     name: Tipos, pruebas y build
     runs-on: ubuntu-24.04
+    # Postgres de servicio para las pruebas de los repositorios de la API: las
+    # mismas pruebas corren contra memoria y contra una base real. Misma
+    # versión mayor que Cloud SQL (POSTGRES_15 en infra/modules/sql). Solo vive
+    # durante el job y no tiene datos: la contraseña es de prueba a propósito.
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: pruebas
+          POSTGRES_DB: pruebas
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -34,7 +51,11 @@ jobs:
       - name: Comprobar tipos
         run: npm run typecheck
 
+      # Sin PRUEBAS_DATABASE_URL las pruebas de Postgres fallan en CI en vez
+      # de saltarse (apps/api/test/repositorios.test.ts).
       - name: Pruebas
+        env:
+          PRUEBAS_DATABASE_URL: postgres://postgres:pruebas@localhost:5432/pruebas
         run: npm test
 
       - name: Compilar el frontend

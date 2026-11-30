@@ -69,13 +69,10 @@ export function LoginForm() {
               autoComplete="current-password"
             />
           </label>
-          <div className="login-options">
-            <label className="login-checkbox">
-              <input type="checkbox" defaultChecked />
-              <span>Recordar este equipo</span>
-            </label>
-            <button type="button">¿Olvidaste tu contraseña?</button>
-          </div>
+          {/* Sin «Recordar este equipo» ni «¿Olvidaste tu contraseña?»: el token
+              vive solo en memoria a propósito, y el restablecimiento lo hace un
+              administrador en Identity Platform. Dos controles que no hacían
+              nada prometían lo contrario. */}
           {error && (
             <div className="login-error" role="alert">
               {error}

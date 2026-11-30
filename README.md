@@ -6,7 +6,8 @@ Google Cloud, con Terraform y un agente de IA.
 Todo cambio de infraestructura entra por pull request. El pipeline genera el
 `terraform plan` en JSON y un motor de políticas lo evalúa contra un catálogo de
 controles mapeado a marcos regulatorios. Si hay una violación crítica o alta, el
-pull request se bloquea.
+check del plan queda en rojo; impide mezclar cuando ese check es obligatorio en
+la protección de `main`.
 
 ## Regla central
 
@@ -29,18 +30,21 @@ docs/          Arquitectura, decisiones y resultados
 
 | Pieza | Estado |
 | --- | --- |
-| Módulos de Terraform | 8 de 8 |
-| Catálogo de controles | 8, con 32 pruebas unitarias |
-| Pipeline de validación y compuerta | Listo |
-| Despliegue con aprobación humana | Listo |
-| Ambiente `dev` | Integrado |
-| Frontend | Listo, con datos de ejemplo |
-| API REST | Esqueleto, sin base de datos |
-| Agente de IA | Núcleo listo: explica y prioriza; falta integrarlo al pipeline |
+| Módulos de Terraform | 11, con `terraform test` en 4 |
+| Catálogo de controles | 8, con más de 100 pruebas unitarias (`conftest verify`) |
+| Pipeline de validación y compuerta | En cada PR, contra el plan real de `dev` |
+| Análisis estático | Checkov sobre el HCL de `infra/` en `validate.yml` |
+| Despliegue con aprobación humana | `Aplicar cambios` y `Desplegar aplicaciones`, con el environment `dev` |
+| Ambiente `dev` | Desplegado en GCP: red, VMs, Cloud SQL, KMS, Cloud Run |
+| Detección de drift | `drift.yml`: programado cada hora; GitHub lo ejecuta con retraso, en la práctica cada 5–11 h; se puede lanzar a mano |
+| Frontend | En Cloud Run; 10 pantallas (acceso y 9 rutas). 7 llaman a la API (acceso, visión general en parte, hallazgos, excepciones, aprobaciones, inventario, evidencia); agente, pipeline y rendimiento usan datos fijos marcados como «Datos de ejemplo» |
+| API REST | En Cloud Run, login con Identity Platform; hallazgos, excepciones y decisiones en Cloud SQL por IP privada, evidencia en bucket |
+| Reportes | `GET /api/v1/reportes/cumplimiento` en JSON o CSV, descargable desde la pantalla de evidencia |
+| Agente de IA | En `plan.yml`: cuando la compuerta bloquea, explica y prioriza las violaciones en un comentario del PR (secret `GOOGLE_API_KEY`, llave de AI Studio). No cambia el veredicto |
+| Escalamiento a Jira y PR de remediación | En la CLI del agente (`--escalar-jira`, `--proponer-pr`); se corren en local, no en CI |
+| Pruebas de rendimiento | Primera ejecución el 29 nov, ver [docs/rendimiento.md](docs/rendimiento.md) |
 
-Nada se ha ejecutado todavía contra GCP: no hay proyecto. Los módulos están
-validados sintácticamente, pero su compatibilidad real con la API de Google
-está sin comprobar.
+Lo que queda fuera del MVP está en la tabla de [docs/arquitectura.md](docs/arquitectura.md).
 
 ## Desarrollo
 
@@ -64,8 +68,9 @@ las convenciones obligatorias.
 
 ## Documentación
 
-Empieza por [docs/arquitectura.md](docs/arquitectura.md). El índice completo
-está en [docs/README.md](docs/README.md).
+Empieza por [docs/arquitectura.md](docs/arquitectura.md). Qué hacer cuando
+algo falla está en [docs/runbook.md](docs/runbook.md). El índice completo está
+en [docs/README.md](docs/README.md).
 
 ## Marcos en alcance
 

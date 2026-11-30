@@ -54,8 +54,8 @@ pull request
                               └─ comentario en el pull request
                                       │
                                    ¿conforme?
-                                   no → el PR queda bloqueado
-                                   sí → se puede mezclar
+                                   no → check en rojo (*)
+                                   sí → check en verde
                                            │
                                       apply.yml (a mano)
                                            │
@@ -64,6 +64,11 @@ pull request
                                                         verificación posterior
 ```
 
+(*) El check en rojo solo impide mezclar si `Plan y veredicto del ambiente dev` es un check
+obligatorio en la protección de `main`; esa regla se está configurando ahora
+(ver [compuerta.md](compuerta.md), «Protección de la rama `main`»). Sin ella,
+el workflow informa pero no bloquea.
+
 El apply no vuelve a planear: aplica el archivo de plan que pasó la compuerta,
 y comprueba su huella SHA-256 antes de hacerlo.
 
@@ -71,23 +76,37 @@ y comprueba su huella SHA-256 antes de hacerlo.
 
 | Componente | Estado |
 | --- | --- |
-| Módulos de Terraform (8) | Listos |
-| Catálogo de políticas (8 controles) | Listo |
+| Módulos de Terraform (11) | Listos y aplicados en `dev` |
+| Catálogo de políticas (8 controles) | Listo, más de 100 pruebas |
 | Pipeline de validación y compuerta | Listo |
 | Despliegue con aprobación humana | Listo |
-| Ambiente `dev` integrado | Listo |
-| Frontend | Listo; 4 de 9 pantallas conectadas a la API |
-| API REST | Catálogo, hallazgos, resumen, excepciones e inventario, en memoria |
-| Agente de IA | Pendiente |
-| Detección de drift programada | Cada hora con `drift.yml` (ver [compuerta.md](compuerta.md)) |
-| Notificación y aprobación por Slack | Pendiente |
-| Escalamiento a tickets de Jira | Pendiente |
+| Ambiente `dev` integrado | Desplegado en GCP |
+| Frontend | En Cloud Run. 9 pantallas: acceso más las 8 rutas de `apps/web/src/app/routes/routes.tsx`. Con datos de la API: acceso, hallazgos, excepciones, aprobaciones y evidencia; en visión general, solo hallazgos abiertos y cobertura por marco. Rendimiento muestra los resultados medidos del 29 nov 2026 como datos fijos. Inventario llega de la API pero son recursos de ejemplo, y se marca así. Pipeline y el resto de visión general son de ejemplo. Cada bloque lleva la marca «Datos en vivo» o «Datos de ejemplo». Se quitaron los controles que no hacían nada (buscador, notificaciones, selector de ambiente, centro de ayuda, exportaciones sin acción) y la pantalla del agente, que solo tenía datos de ejemplo |
+| API REST | En Cloud Run con Identity Platform; hallazgos, excepciones, decisiones, evidencia en bucket |
+| Persistencia en PostgreSQL | Hallazgos, excepciones y decisiones en Cloud SQL, por IP privada; la base arranca sin datos de ejemplo (`apps/api/README.md`, «Base de datos») |
+| Historial del pipeline | La API recibe y guarda cada corrida (`/ejecuciones`), con el pipeline identificado por su cuenta de servicio. `plan.yml` registra cada corrida y los hallazgos de un bloqueo (`scripts/hallazgos/`); `apply.yml`, `desplegar.yml` y `drift.yml` todavía no |
+| Agente de IA | Núcleo en `apps/agent`. Corrió en local con Gemini (llave de AI Studio) sobre los planes de ejemplo el 29 nov 2026. En `plan.yml` corre cuando la compuerta bloquea y comenta en el PR, con la llave de AI Studio del secret `GOOGLE_API_KEY` (Vertex pide cuenta de pago); sin el secret no corre y la corrida lo avisa. No puede cambiar el veredicto: cuando corre, el job ya falló |
+| PR de remediación del agente | Implementado en la CLI del agente (`--proponer-pr`): plantillas deterministas para CO-NET-01 y CO-TAG-01. Se corre en local; no corre en CI |
+| Reportes exportables | Listo: `GET /api/v1/reportes/cumplimiento` (JSON o CSV) y la descarga en la pantalla de evidencia |
+| Análisis estático con Checkov | En `validate.yml`, sobre el HCL de `infra/`; complementa a la compuerta Rego, no la sustituye |
+| Detección de drift programada | `drift.yml` cada hora, lanzado por Cloud Scheduler a través de la API (el cron de GitHub queda de respaldo); registra cada corrida en la API. Ver [compuerta.md](compuerta.md) |
+| Cambios a mano en tiempo casi real | Audit log → Pub/Sub → API: hallazgo con quién, qué y cuándo, aviso en `#cmp-drift` y drift para confirmar (`infra/modules/eventos`) |
+| Notificación a Slack de hallazgos | En `plan.yml` con `.github/actions/notificar-slack`: avisa a `#cmp-hallazgos` cuando la compuerta bloquea o el evaluador falla. Requiere el secret `SLACK_WEBHOOK_HALLAZGOS` |
+| Notificación a Slack de drift | En `drift.yml`: avisa a `#cmp-drift` cuando hay drift o no se pudo comparar, una vez al día mientras sea el mismo problema. Requiere el secret `SLACK_WEBHOOK_DRIFT` |
+| Notificación a Slack de aprobaciones | Descartada: la pantalla de aprobaciones ya la cubre, y el environment de GitHub avisa por su cuenta. Ver la decisión 22 en [decisiones.md](decisiones.md) |
+| Aprobación desde Slack | Fuera de alcance: exige endpoint público con verificación de firma, y duplicaría la fuente de verdad del environment de GitHub |
+| Escalamiento a tickets de Jira | Implementado en la CLI del agente (`--escalar-jira`, `apps/agent/agente/jira.py`), sin duplicar tickets abiertos. Se corre en local; no corre en CI porque el pipeline no ejecuta el agente |
 
-La pantalla de aprobaciones muestra «Enviada por Slack» porque dibuja el flujo
-que se pretende, igual que el resto del prototipo usa datos de ejemplo. **No
-existe ninguna integración**: ni webhook, ni cliente de Slack, ni de Jira. La
-aprobación que de verdad bloquea un despliegue vive en el environment de
-GitHub.
+Con API, la pantalla de aprobaciones muestra las excepciones pendientes y las
+decide de verdad. Sin API (prototipo) muestra «Enviada por Slack» porque dibuja
+el flujo que se pretende. La integración con Slack avisa de **hallazgos y drift**: `plan.yml` escribe en
+`#cmp-hallazgos` cuando la compuerta bloquea o el evaluador falla, y `drift.yml` en
+`#cmp-drift` cuando la nube deja de coincidir con `main` (ver
+[compuerta.md](compuerta.md)). **Nada de Slack aprueba nada**: no hay botones
+interactivos, y el aviso de las excepciones sigue pendiente, así que esa pantalla
+todavía dibuja un flujo que no ocurre. Jira solo se usa desde la CLI del agente
+(`--escalar-jira`), fuera del pipeline. La aprobación que de verdad bloquea un
+despliegue vive en el environment de GitHub.
 
 El reto admite Slack o Teams; el equipo eligió **solo Slack**, para no sostener
 dos canales de aviso que haya que mantener sincronizados.
@@ -118,6 +137,11 @@ Internet
 ```
 
 Son dos instancias porque las pruebas de red con iperf3 necesitan dos extremos.
+
+## Operación
+
+Qué hacer ante drift, una compuerta en error, una falla del agente o un
+break-glass: [runbook.md](runbook.md).
 
 ## Decisiones
 

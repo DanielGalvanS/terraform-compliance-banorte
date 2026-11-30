@@ -92,7 +92,7 @@ export interface paths {
                                 rol: "Compliance Lead" | "Aprobador" | "Desarrollador" | "Auditor" | "Agente" | "Pipeline";
                                 iniciales: string;
                             };
-                            permisos: ("leer" | "solicitarExcepcion" | "decidirExcepcion" | "revocarExcepcion" | "cambiarEstadoHallazgo" | "registrarHallazgo" | "registrarDecision")[];
+                            permisos: ("leer" | "solicitarExcepcion" | "decidirExcepcion" | "revocarExcepcion" | "cambiarEstadoHallazgo" | "registrarHallazgo" | "registrarDecision" | "registrarEjecucion" | "lanzarDrift" | "registrarCambioNube")[];
                         };
                     };
                 };
@@ -146,7 +146,7 @@ export interface paths {
                                 /** @enum {string} */
                                 rol: "Compliance Lead" | "Aprobador" | "Desarrollador" | "Auditor" | "Agente" | "Pipeline";
                             };
-                            permisos: ("leer" | "solicitarExcepcion" | "decidirExcepcion" | "revocarExcepcion" | "cambiarEstadoHallazgo" | "registrarHallazgo" | "registrarDecision")[];
+                            permisos: ("leer" | "solicitarExcepcion" | "decidirExcepcion" | "revocarExcepcion" | "cambiarEstadoHallazgo" | "registrarHallazgo" | "registrarDecision" | "registrarEjecucion" | "lanzarDrift" | "registrarCambioNube")[];
                         };
                     };
                 };
@@ -1942,6 +1942,237 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reportes/cumplimiento": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reporte de cumplimiento para auditoría
+         * @description Hallazgos detectados en el periodo, filtrados por marco y ambiente, con sus totales, la cobertura por marco, las excepciones vigentes en el periodo y los eventos de evidencia registrados en él. `integra` verifica la cadena completa. Con ?formato=csv responde una fila por hallazgo (UTF-8 con BOM) como adjunto.
+         */
+        get: {
+            parameters: {
+                query?: {
+                    /** @description Nombre corto del marco, por ejemplo «CIS GCP» */
+                    marco?: string;
+                    ambiente?: "Dev" | "QA" | "Prod";
+                    /** @description Inicio del periodo, yyyy-mm-dd, inclusive */
+                    desde?: string;
+                    /** @description Fin del periodo, yyyy-mm-dd, inclusive */
+                    hasta?: string;
+                    formato?: "json" | "csv";
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description El reporte, en JSON o en CSV según ?formato= */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description Fecha ISO 8601 */
+                            generadoEn: string;
+                            /** @description Versión del catálogo con la que se calculó */
+                            catalogo: string;
+                            filtros: {
+                                marco: string | null;
+                                /** @enum {string|null} */
+                                ambiente: "Dev" | "QA" | "Prod" | null;
+                                desde: string | null;
+                                hasta: string | null;
+                            };
+                            totales: {
+                                hallazgos: number;
+                                porSeveridad: {
+                                    [key: string]: number;
+                                };
+                                porEstado: {
+                                    [key: string]: number;
+                                };
+                                excepciones: number;
+                                eventosEvidencia: number;
+                            };
+                            coberturaPorMarco: {
+                                marco: string;
+                                /** @description Controles del catálogo mapeados a este marco */
+                                controles: number;
+                                /** @description Controles sin hallazgos abiertos */
+                                conformes: number;
+                                porcentaje: number;
+                            }[];
+                            hallazgos: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @description Código del control; nulo si ninguna política lo cubre */
+                                control: string | null;
+                                titulo: string;
+                                recurso: string;
+                                /** @enum {string} */
+                                severidad: "Crítica" | "Alta" | "Media" | "Baja";
+                                /** @enum {string} */
+                                ambiente: "Dev" | "QA" | "Prod";
+                                /** @enum {string} */
+                                origen: "Plan" | "Drift" | "Evento" | "Auditoría";
+                                /** @enum {string} */
+                                estado: "Abierto" | "En remediación" | "Excepción" | "Cerrado";
+                                mensaje: string;
+                                /** @description Fecha ISO 8601 */
+                                detectadoEn: string;
+                                detalle?: {
+                                    controlViolado: {
+                                        codigo: string;
+                                        enunciado: string;
+                                        /** @description Referencias del mismo control en otros marcos */
+                                        equivalentes: string[];
+                                    };
+                                    /** @description Extracto del plan que prueba el hallazgo */
+                                    evidencia: string;
+                                    explicacion: {
+                                        texto: string;
+                                        confianza: number;
+                                        /** @description Herramientas que produjeron el veredicto */
+                                        motor: string;
+                                    };
+                                    remediacion: {
+                                        quitadas: string[];
+                                        anadidas: string[];
+                                    };
+                                };
+                                /** @description La excepción activa y vigente que lo cubre; con ella el estado se muestra como Excepción */
+                                excepcion: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    codigo: string;
+                                    /** @description Fecha yyyy-mm-dd */
+                                    venceEl: string;
+                                } | null;
+                            }[];
+                            excepciones: {
+                                /** Format: uuid */
+                                id: string;
+                                /** @description Identificador legible, por ejemplo EXC-1048 */
+                                codigo: string;
+                                /** @description Código del catálogo, por ejemplo CO-NET-01 */
+                                control: string;
+                                controlNombre: string;
+                                marco: string;
+                                /** @enum {string} */
+                                severidad: "Crítica" | "Alta" | "Media" | "Baja";
+                                recurso: string;
+                                /** @enum {string} */
+                                ambiente: "Dev" | "QA" | "Prod";
+                                justificacion: string;
+                                solicitadaPor: string;
+                                /** @description A quién se le pidió la aprobación; puede no ser quien termine decidiendo */
+                                aprobadorSolicitado: string;
+                                /** @description Quién decidió, aprobando o rechazando; nulo mientras está pendiente */
+                                aprobadaPor: string | null;
+                                /** @description Fundamento de la decisión; nulo mientras está pendiente */
+                                comentarioDecision: string | null;
+                                /** @description Fecha ISO 8601; nula mientras está pendiente */
+                                decididaEn: string | null;
+                                /** @description Quién la revocó; nulo si no se ha revocado */
+                                revocadaPor: string | null;
+                                /** @description Fecha ISO 8601 de la revocación */
+                                revocadaEn: string | null;
+                                motivoRevocacion: string | null;
+                                /** @description Fecha ISO 8601 */
+                                solicitadaEn: string;
+                                /** @description Fecha yyyy-mm-dd */
+                                venceEl: string;
+                                /** @enum {string} */
+                                estado: "Pendiente" | "Activa" | "Vencida" | "Rechazada" | "Revocada";
+                                planRemediacion: string | null;
+                                /** @description Días hasta el vencimiento; nulo si ya no está pendiente ni activa */
+                                diasRestantes: number | null;
+                                /** @description Activa y a 7 días o menos de vencer */
+                                porVencer: boolean;
+                                /** @description Hallazgos abiertos o en remediación del mismo control, recurso y ambiente: los que cubre si está activa, o cubriría si se aprueba */
+                                hallazgosAfectados: number;
+                            }[];
+                            evidencia: {
+                                eventos: {
+                                    /** Format: uuid */
+                                    id: string;
+                                    /** @description 1, 2, 3… sin huecos */
+                                    secuencia: number;
+                                    /** @enum {string} */
+                                    tipo: "excepcion.aprobada" | "excepcion.rechazada" | "excepcion.revocada" | "hallazgo.estado" | "agente.decision";
+                                    /** @description Id de la excepción o del hallazgo */
+                                    objetoId: string;
+                                    actor: string;
+                                    /** @description Por ejemplo { de: "Abierto", a: "En remediación", comentario: "…" } */
+                                    detalle: {
+                                        [key: string]: string;
+                                    };
+                                    /** @description Fecha ISO 8601 */
+                                    registradoEn: string;
+                                    /** @description sha256 del evento anterior; el primero usa 64 ceros */
+                                    hashAnterior: string;
+                                    /** @description sha256 de hashAnterior más el JSON canónico del evento sin hash */
+                                    hash: string;
+                                }[];
+                                /** @description Si la cadena completa sigue íntegra, no solo el periodo */
+                                integra: boolean;
+                            };
+                        };
+                        "text/csv": string;
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/decisiones": {
         parameters: {
             query?: never;
@@ -2450,6 +2681,651 @@ export interface paths {
         };
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ejecuciones": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Corridas del pipeline, de la más reciente a la más antigua */
+        get: {
+            parameters: {
+                query?: {
+                    tipo?: "plan" | "apply" | "despliegue" | "drift";
+                    ambiente?: "Dev" | "QA" | "Prod";
+                    resultado?: "conforme" | "bloqueado" | "error" | "aplicado" | "desplegado" | "fallido" | "rechazado" | "cancelado" | "sin_drift" | "drift";
+                    pullRequest?: number;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            ejecuciones: {
+                                /** @description Única por corrida, por ejemplo github:<run_id>:<intento>:plan; repetirla no duplica */
+                                clave: string;
+                                /** @enum {string} */
+                                tipo: "plan" | "apply" | "despliegue" | "drift";
+                                /** @enum {string} */
+                                ambiente: "Dev" | "QA" | "Prod";
+                                /** @enum {string} */
+                                resultado: "conforme" | "bloqueado" | "error" | "aplicado" | "desplegado" | "fallido" | "rechazado" | "cancelado" | "sin_drift" | "drift";
+                                commit: string;
+                                /** @default null */
+                                pullRequest: number | null;
+                                /** @description Quién inició la corrida en GitHub */
+                                lanzadaPor: string;
+                                /**
+                                 * @description Quién aprobó en el environment; solo en apply y despliegue
+                                 * @default null
+                                 */
+                                aprobadaPor: string | null;
+                                /** @default null */
+                                comentarioAprobacion: string | null;
+                                /**
+                                 * @description SHA-256 del plan; la misma que comprueba el apply
+                                 * @default null
+                                 */
+                                huellaPlan: string | null;
+                                /**
+                                 * @description Violaciones de política en el veredicto
+                                 * @default 0
+                                 */
+                                violaciones: number;
+                                /**
+                                 * @description Recursos implicados: con violaciones, o con drift
+                                 * @default []
+                                 */
+                                recursos: string[];
+                                /**
+                                 * Format: uri
+                                 * @description La corrida en GitHub Actions
+                                 */
+                                url: string;
+                                /**
+                                 * Format: date-time
+                                 * @description Cuándo terminó la corrida
+                                 */
+                                fecha: string;
+                                /** Format: uuid */
+                                id: string;
+                                /** @description Fecha ISO 8601 en que la API la recibió */
+                                registradaEn: string;
+                                /** @description Identidad del token que la envió */
+                                registradaPor: string;
+                            }[];
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        /**
+         * Registra una corrida del pipeline
+         * @description Solo el rol Pipeline. Idempotente por `clave`: repetirla responde 200 con lo ya registrado. 422 si el resultado no corresponde al tipo de corrida o si se atribuye una aprobación a algo que no pasa por el environment.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @description Única por corrida, por ejemplo github:<run_id>:<intento>:plan; repetirla no duplica */
+                        clave: string;
+                        /** @enum {string} */
+                        tipo: "plan" | "apply" | "despliegue" | "drift";
+                        /** @enum {string} */
+                        ambiente: "Dev" | "QA" | "Prod";
+                        /** @enum {string} */
+                        resultado: "conforme" | "bloqueado" | "error" | "aplicado" | "desplegado" | "fallido" | "rechazado" | "cancelado" | "sin_drift" | "drift";
+                        commit: string;
+                        /** @default null */
+                        pullRequest?: number | null;
+                        /** @description Quién inició la corrida en GitHub */
+                        lanzadaPor: string;
+                        /**
+                         * @description Quién aprobó en el environment; solo en apply y despliegue
+                         * @default null
+                         */
+                        aprobadaPor?: string | null;
+                        /** @default null */
+                        comentarioAprobacion?: string | null;
+                        /**
+                         * @description SHA-256 del plan; la misma que comprueba el apply
+                         * @default null
+                         */
+                        huellaPlan?: string | null;
+                        /**
+                         * @description Violaciones de política en el veredicto
+                         * @default 0
+                         */
+                        violaciones?: number;
+                        /**
+                         * @description Recursos implicados: con violaciones, o con drift
+                         * @default []
+                         */
+                        recursos?: string[];
+                        /**
+                         * Format: uri
+                         * @description La corrida en GitHub Actions
+                         */
+                        url: string;
+                        /**
+                         * Format: date-time
+                         * @description Cuándo terminó la corrida
+                         */
+                        fecha: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description Única por corrida, por ejemplo github:<run_id>:<intento>:plan; repetirla no duplica */
+                            clave: string;
+                            /** @enum {string} */
+                            tipo: "plan" | "apply" | "despliegue" | "drift";
+                            /** @enum {string} */
+                            ambiente: "Dev" | "QA" | "Prod";
+                            /** @enum {string} */
+                            resultado: "conforme" | "bloqueado" | "error" | "aplicado" | "desplegado" | "fallido" | "rechazado" | "cancelado" | "sin_drift" | "drift";
+                            commit: string;
+                            /** @default null */
+                            pullRequest: number | null;
+                            /** @description Quién inició la corrida en GitHub */
+                            lanzadaPor: string;
+                            /**
+                             * @description Quién aprobó en el environment; solo en apply y despliegue
+                             * @default null
+                             */
+                            aprobadaPor: string | null;
+                            /** @default null */
+                            comentarioAprobacion: string | null;
+                            /**
+                             * @description SHA-256 del plan; la misma que comprueba el apply
+                             * @default null
+                             */
+                            huellaPlan: string | null;
+                            /**
+                             * @description Violaciones de política en el veredicto
+                             * @default 0
+                             */
+                            violaciones: number;
+                            /**
+                             * @description Recursos implicados: con violaciones, o con drift
+                             * @default []
+                             */
+                            recursos: string[];
+                            /**
+                             * Format: uri
+                             * @description La corrida en GitHub Actions
+                             */
+                            url: string;
+                            /**
+                             * Format: date-time
+                             * @description Cuándo terminó la corrida
+                             */
+                            fecha: string;
+                            /** Format: uuid */
+                            id: string;
+                            /** @description Fecha ISO 8601 en que la API la recibió */
+                            registradaEn: string;
+                            /** @description Identidad del token que la envió */
+                            registradaPor: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description Única por corrida, por ejemplo github:<run_id>:<intento>:plan; repetirla no duplica */
+                            clave: string;
+                            /** @enum {string} */
+                            tipo: "plan" | "apply" | "despliegue" | "drift";
+                            /** @enum {string} */
+                            ambiente: "Dev" | "QA" | "Prod";
+                            /** @enum {string} */
+                            resultado: "conforme" | "bloqueado" | "error" | "aplicado" | "desplegado" | "fallido" | "rechazado" | "cancelado" | "sin_drift" | "drift";
+                            commit: string;
+                            /** @default null */
+                            pullRequest: number | null;
+                            /** @description Quién inició la corrida en GitHub */
+                            lanzadaPor: string;
+                            /**
+                             * @description Quién aprobó en el environment; solo en apply y despliegue
+                             * @default null
+                             */
+                            aprobadaPor: string | null;
+                            /** @default null */
+                            comentarioAprobacion: string | null;
+                            /**
+                             * @description SHA-256 del plan; la misma que comprueba el apply
+                             * @default null
+                             */
+                            huellaPlan: string | null;
+                            /**
+                             * @description Violaciones de política en el veredicto
+                             * @default 0
+                             */
+                            violaciones: number;
+                            /**
+                             * @description Recursos implicados: con violaciones, o con drift
+                             * @default []
+                             */
+                            recursos: string[];
+                            /**
+                             * Format: uri
+                             * @description La corrida en GitHub Actions
+                             */
+                            url: string;
+                            /**
+                             * Format: date-time
+                             * @description Cuándo terminó la corrida
+                             */
+                            fecha: string;
+                            /** Format: uuid */
+                            id: string;
+                            /** @description Fecha ISO 8601 en que la API la recibió */
+                            registradaEn: string;
+                            /** @description Identidad del token que la envió */
+                            registradaPor: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                            motivos: {
+                                campo: string;
+                                mensaje: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/ejecuciones/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Una corrida del pipeline */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @description Única por corrida, por ejemplo github:<run_id>:<intento>:plan; repetirla no duplica */
+                            clave: string;
+                            /** @enum {string} */
+                            tipo: "plan" | "apply" | "despliegue" | "drift";
+                            /** @enum {string} */
+                            ambiente: "Dev" | "QA" | "Prod";
+                            /** @enum {string} */
+                            resultado: "conforme" | "bloqueado" | "error" | "aplicado" | "desplegado" | "fallido" | "rechazado" | "cancelado" | "sin_drift" | "drift";
+                            commit: string;
+                            /** @default null */
+                            pullRequest: number | null;
+                            /** @description Quién inició la corrida en GitHub */
+                            lanzadaPor: string;
+                            /**
+                             * @description Quién aprobó en el environment; solo en apply y despliegue
+                             * @default null
+                             */
+                            aprobadaPor: string | null;
+                            /** @default null */
+                            comentarioAprobacion: string | null;
+                            /**
+                             * @description SHA-256 del plan; la misma que comprueba el apply
+                             * @default null
+                             */
+                            huellaPlan: string | null;
+                            /**
+                             * @description Violaciones de política en el veredicto
+                             * @default 0
+                             */
+                            violaciones: number;
+                            /**
+                             * @description Recursos implicados: con violaciones, o con drift
+                             * @default []
+                             */
+                            recursos: string[];
+                            /**
+                             * Format: uri
+                             * @description La corrida en GitHub Actions
+                             */
+                            url: string;
+                            /**
+                             * Format: date-time
+                             * @description Cuándo terminó la corrida
+                             */
+                            fecha: string;
+                            /** Format: uuid */
+                            id: string;
+                            /** @description Fecha ISO 8601 en que la API la recibió */
+                            registradaEn: string;
+                            /** @description Identidad del token que la envió */
+                            registradaPor: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/eventos-gcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Recibe un cambio de GCP hecho fuera del pipeline (Pub/Sub push)
+         * @description Lo entrega la suscripción push de Pub/Sub con una entrada del audit log. Se registra como hallazgo de origen «Evento», se avisa a Slack y se lanza el drift. Una entrada que no es de auditoría, o un cambio hecho por una cuenta de servicio, se confirma con 200 sin registrar: si respondiera error, Pub/Sub la reintentaría para siempre. Reentregar la misma entrada no duplica el hallazgo.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        message: {
+                            /** @description La entrada del audit log, en JSON y base64 */
+                            data: string;
+                            messageId: string;
+                            publishTime?: string;
+                        };
+                        subscription: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            registrado: boolean;
+                            /** Format: uuid */
+                            hallazgoId: string | null;
+                            /** @description Por qué no se registró, si no se registró */
+                            motivo?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                201: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            registrado: boolean;
+                            /** Format: uuid */
+                            hallazgoId: string | null;
+                            /** @description Por qué no se registró, si no se registró */
+                            motivo?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/drift/lanzar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pide a GitHub que corra la revisión de drift ahora
+         * @description Lo llama Cloud Scheduler cada hora. 202 si GitHub aceptó; 503 si la API no tiene con qué lanzarlo o GitHub no respondió, para que Scheduler lo marque como fallido.
+         */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description Default Response */
+                202: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {boolean} */
+                            lanzado: true;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;

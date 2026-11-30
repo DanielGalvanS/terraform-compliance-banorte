@@ -124,3 +124,75 @@ deny contains msg if {
 		[asignacion.address, rol],
 	)
 }
+
+# Acceso público: allUsers es cualquiera en internet y allAuthenticatedUsers
+# cualquiera con una cuenta de Google, de cualquier organización. Se revisa en
+# toda asignación google_*_iam_member y google_*_iam_binding, no solo las de
+# proyecto: un bucket, un secreto o una llave públicos exponen sus datos igual.
+principales_publicos := {"allUsers", "allAuthenticatedUsers"}
+
+patron_iam_asignacion := `^google_.+_iam_(member|binding)$`
+
+# Excepciones deliberadas, por tipo y rol. Invocar los servicios de Cloud Run
+# de dev es público a propósito: la API y el frontend los llama el navegador y
+# el acceso lo controla el login de la API (decisión 20 en docs/decisiones.md).
+# El rol run.invoker solo permite llamar al servicio, no leer ni cambiar nada
+# de él. Cuando la decisión cambie, se quita de aquí.
+excepciones_publicas := {
+	{"tipo": "google_cloud_run_v2_service_iam_member", "rol": "roles/run.invoker"},
+}
+
+# Los principales de una asignación: _member trae uno, _binding una lista.
+miembros(despues) := {m | some m in object.get(despues, "members", [])} | {m |
+	m := despues.member
+	is_string(m)
+}
+
+deny contains msg if {
+	some asignacion in lib.recursos_afectados_por_patron(input, patron_iam_asignacion)
+	despues := asignacion.change.after
+	some miembro in miembros(despues)
+	miembro in principales_publicos
+	not {"tipo": asignacion.type, "rol": despues.role} in excepciones_publicas
+
+	msg := sprintf(
+		"CO-IAM-01: '%s' concede el rol %s a %s, es decir, a cualquiera. Asigna el rol a las cuentas que lo necesitan.",
+		[asignacion.address, despues.role, miembro],
+	)
+}
+
+# Sobre una cuenta de servicio, estos roles permiten actuar como ella: quien
+# los recibe obtiene todos los permisos de la cuenta. Dárselos a una persona o a
+# una cuenta concreta es el uso normal (el agente y el pipeline lo hacen); a un
+# dominio entero o a un conjunto de identidades federadas, no. El caso público
+# ya lo rechaza la regla anterior.
+roles_de_suplantacion := {
+	"roles/owner",
+	"roles/editor",
+	"roles/iam.serviceAccountTokenCreator",
+	"roles/iam.serviceAccountUser",
+	"roles/iam.serviceAccountKeyAdmin",
+}
+
+tipos_iam_cuenta_servicio := {
+	"google_service_account_iam_member",
+	"google_service_account_iam_binding",
+}
+
+principal_amplio(miembro) if startswith(miembro, "domain:")
+
+principal_amplio(miembro) if startswith(miembro, "principalSet:")
+
+deny contains msg if {
+	some tipo in tipos_iam_cuenta_servicio
+	some asignacion in lib.recursos_afectados(input, tipo)
+	despues := asignacion.change.after
+	despues.role in roles_de_suplantacion
+	some miembro in miembros(despues)
+	principal_amplio(miembro)
+
+	msg := sprintf(
+		"CO-IAM-01: '%s' permite a %s actuar como la cuenta de servicio con el rol %s. Concédelo a las identidades concretas que lo necesitan.",
+		[asignacion.address, miembro, despues.role],
+	)
+}

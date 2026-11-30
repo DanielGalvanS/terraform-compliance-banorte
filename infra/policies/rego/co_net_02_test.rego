@@ -57,3 +57,19 @@ test_rechaza_todo_desde_mitad_de_internet if {
 	}]}
 	count(mensajes_de("CO-NET-02")) == 1 with input as entrada
 }
+
+# La forma real del plan: "ports": [] cuando el bloque allow no declara puertos.
+test_rechaza_protocolo_con_lista_de_puertos_vacia if {
+	entrada := regla_net02("0.0.0.0/0", [{"protocol": "tcp", "ports": []}])
+	count(mensajes_de("CO-NET-02")) == 1 with input as entrada
+}
+
+test_rechaza_icmp_abierto_a_internet_con_lista_vacia if {
+	entrada := regla_net02("0.0.0.0/0", [{"protocol": "icmp", "ports": []}])
+	count(mensajes_de("CO-NET-02")) == 1 with input as entrada
+}
+
+test_permite_lista_de_puertos_vacia_desde_la_subred if {
+	entrada := regla_net02("10.10.1.0/24", [{"protocol": "icmp", "ports": []}])
+	count(mensajes_de("CO-NET-02")) == 0 with input as entrada
+}

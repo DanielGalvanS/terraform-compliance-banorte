@@ -138,15 +138,40 @@ jobs:
           echo "sha256=$(cat huella.txt)" >> "$GITHUB_OUTPUT"
           echo "Huella del plan: $(cat huella.txt)"
 
+      # Resumen sin valores (dirección, tipo y acciones). plan.json trae el
+      # estado previo en claro y el repositorio es público: no se publica.
+      - name: Resumir los cambios
+        if: always() && hashFiles(format('infra/environments/{0}/plan.json', inputs.ambiente)) != ''
+        run: |
+          set -euo pipefail
+          jq '[.resource_changes[]? | {address, type, actions: .change.actions}]' \
+            "infra/environments/${AMBIENTE}/plan.json" > cambios.json
+
+      # El plan binario es lo único que viaja al trabajo de aplicar, porque se
+      # aplica ese archivo y no uno nuevo. Contiene valores sensibles, así que:
+      # artefacto propio, 1 día de retención y se borra al terminar (trabajo
+      # "Borrar el plan"). Consecuencia: la aprobación tiene que llegar en
+      # menos de 24 horas; después hay que volver a lanzar el workflow, y es
+      # lo correcto, porque un plan tan viejo probablemente ya no aplica.
       - name: Guardar el plan aprobado
         uses: actions/upload-artifact@v4
         with:
           name: plan-${{ inputs.ambiente }}-${{ github.run_id }}
+          path: infra/environments/${{ inputs.ambiente }}/plan.bin
+          if-no-files-found: error
+          retention-days: 1
+
+      # Evidencia que sí se conserva: veredicto, huella y resumen sin valores.
+      - name: Publicar evidencia del plan
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: veredicto-${{ inputs.ambiente }}-${{ github.run_id }}
           path: |
-            infra/environments/${{ inputs.ambiente }}/plan.bin
-            infra/environments/${{ inputs.ambiente }}/plan.json
             veredicto.json
             huella.txt
+            cambios.json
+          if-no-files-found: ignore
           retention-days: 90
 
   aplicar:
@@ -210,11 +235,10 @@ jobs:
           name: plan-${{ inputs.ambiente }}-${{ github.run_id }}
           path: descarga
 
-      # upload-artifact conserva las rutas a partir de la raíz del repo, porque
-      # veredicto.json y huella.txt están ahí: el plan baja a
-      # descarga/infra/environments/<ambiente>/plan.bin, no a descarga/plan.bin.
+      # El artefacto solo lleva plan.bin, así que upload-artifact lo guarda en
+      # su raíz: baja a descarga/plan.bin.
       - name: Ubicar el plan descargado
-        run: echo "PLAN_DESCARGADO=${GITHUB_WORKSPACE}/descarga/infra/environments/${AMBIENTE}/plan.bin" >> "$GITHUB_ENV"
+        run: echo "PLAN_DESCARGADO=${GITHUB_WORKSPACE}/descarga/plan.bin" >> "$GITHUB_ENV"
 
       # Si la huella no coincide, el plan que se iba a aplicar no es el que
       # pasó la compuerta ni el que aprobó el revisor.
@@ -296,3 +320,31 @@ jobs:
           name: evidencia-${{ inputs.ambiente }}-${{ github.run_id }}
           path: evidencia.json
           retention-days: 90
+
+  # El plan binario no debe sobrevivir a la ejecución: trae el estado previo en
+  # claro y el repositorio es público. Corre siempre que el plan se haya
+  # generado, haya terminado el apply bien, mal o rechazado.
+  borrar-plan:
+    name: Borrar el plan
+    runs-on: ubuntu-24.04
+    needs: [planear, aplicar]
+    if: always() && needs.planear.result != 'skipped'
+    permissions:
+      actions: write
+    steps:
+      - name: Borrar el artefacto del plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOMBRE: plan-${{ inputs.ambiente }}-${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          ids="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts" \
+            --paginate --jq '.artifacts[] | select(.name == env.NOMBRE) | .id')"
+          if [ -z "${ids}" ]; then
+            echo "No hay artefacto ${NOMBRE}: nada que borrar."
+            exit 0
+          fi
+          for id in ${ids}; do
+            gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}"
+            echo "Borrado ${NOMBRE} (id ${id})."
+          done

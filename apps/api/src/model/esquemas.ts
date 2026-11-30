@@ -36,6 +36,9 @@ export const Accion = z.enum([
   'cambiarEstadoHallazgo',
   'registrarHallazgo',
   'registrarDecision',
+  'registrarEjecucion',
+  'lanzarDrift',
+  'registrarCambioNube',
 ])
 
 /** Quién hace la petición, según el token. Nunca según el cuerpo. */
@@ -401,3 +404,79 @@ export type ClasificacionAgente = z.infer<typeof ClasificacionAgente>
 export type NuevaDecisionAgente = z.infer<typeof NuevaDecisionAgente>
 export type DecisionAgente = z.infer<typeof DecisionAgente>
 export type FiltroDecisiones = z.infer<typeof FiltroDecisiones>
+
+/**
+ * Una corrida del pipeline: un plan con su veredicto, un apply, un despliegue
+ * o una revisión de drift. Es el historial que consulta un auditor («¿el PR
+ * 47 pasó la compuerta?», «¿quién aprobó el apply del 28?») sin ir a GitHub.
+ *
+ * La manda el propio pipeline al terminar. No decide nada: la compuerta y la
+ * aprobación del environment ya decidieron; esto lo deja consultable.
+ */
+export const TipoEjecucion = z.enum(['plan', 'apply', 'despliegue', 'drift'])
+export const ResultadoEjecucion = z.enum([
+  'conforme',
+  'bloqueado',
+  'error',
+  'aplicado',
+  'desplegado',
+  'fallido',
+  'rechazado',
+  'cancelado',
+  'sin_drift',
+  'drift',
+])
+
+export const NuevaEjecucion = z.object({
+  clave: z
+    .string()
+    .min(1)
+    .max(200)
+    .describe('Única por corrida, por ejemplo github:<run_id>:<intento>:plan; repetirla no duplica'),
+  tipo: TipoEjecucion,
+  ambiente: Ambiente,
+  resultado: ResultadoEjecucion,
+  commit: z.string().min(1).max(100),
+  pullRequest: z.number().int().positive().nullable().default(null),
+  lanzadaPor: z.string().min(1).max(100).describe('Quién inició la corrida en GitHub'),
+  aprobadaPor: z
+    .string()
+    .max(100)
+    .nullable()
+    .default(null)
+    .describe('Quién aprobó en el environment; solo en apply y despliegue'),
+  comentarioAprobacion: z.string().max(2000).nullable().default(null),
+  huellaPlan: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .nullable()
+    .default(null)
+    .describe('SHA-256 del plan; la misma que comprueba el apply'),
+  violaciones: z.number().int().min(0).default(0).describe('Violaciones de política en el veredicto'),
+  recursos: z
+    .array(z.string().max(300))
+    .max(200)
+    .default([])
+    .describe('Recursos implicados: con violaciones, o con drift'),
+  url: z.url().max(500).describe('La corrida en GitHub Actions'),
+  fecha: z.iso.datetime({ offset: true }).describe('Cuándo terminó la corrida'),
+})
+
+export const Ejecucion = NuevaEjecucion.extend({
+  id: z.uuid(),
+  registradaEn: z.string().describe('Fecha ISO 8601 en que la API la recibió'),
+  registradaPor: z.string().describe('Identidad del token que la envió'),
+})
+
+export const FiltroEjecuciones = z.object({
+  tipo: TipoEjecucion.optional(),
+  ambiente: Ambiente.optional(),
+  resultado: ResultadoEjecucion.optional(),
+  pullRequest: z.coerce.number().int().positive().optional(),
+})
+
+export type TipoEjecucion = z.infer<typeof TipoEjecucion>
+export type ResultadoEjecucion = z.infer<typeof ResultadoEjecucion>
+export type NuevaEjecucion = z.infer<typeof NuevaEjecucion>
+export type Ejecucion = z.infer<typeof Ejecucion>
+export type FiltroEjecuciones = z.infer<typeof FiltroEjecuciones>

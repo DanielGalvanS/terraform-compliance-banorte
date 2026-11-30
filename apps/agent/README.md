@@ -42,7 +42,9 @@ veredicto.json + plan.json ─► violaciones + plan sanitizado ─► agente AD
 | `agente/violaciones.py` | Veredicto → violaciones con id (`V01`…) y dirección del recurso. |
 | `agente/catalogo.py` | Lee `infra/policies/mappings.yaml`, la misma fuente que la compuerta y la API. |
 | `agente/ejecutar.py` | Corre el agente, reintenta una vez e impone los invariantes. |
-| `agente/acciones.py` | Lo que el agente no puede hacer por sí mismo. Hoy solo genera el comentario del PR. |
+| `agente/remediacion.py` | PR de remediación con plantillas fijas por control (`--proponer-pr`). |
+| `agente/acciones.py` | Lo que el agente no puede hacer por sí mismo: el comentario del PR y el registro en la API. |
+| `agente/jira.py` | Escala a Jira las violaciones sin remediación segura (RF-07). |
 | `agente/cli.py` | `python -m agente analizar …` |
 
 ## Correrlo en local
@@ -55,8 +57,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest
 ```
 
-Para hablar con el modelo de verdad, antes de tener el proyecto de GCP, se usa
-una llave gratuita de [Google AI Studio](https://aistudio.google.com/apikey).
+Para hablar con el modelo de verdad se usa una llave gratuita de [Google AI Studio](https://aistudio.google.com/apikey).
 **Solo con los planes de ejemplo**, nunca con planes reales.
 
 ```bash
@@ -70,8 +71,25 @@ export GOOGLE_API_KEY=...            # en tu terminal, nunca en el repo
 .venv/bin/adk web .
 ```
 
-Con GCP se cambia a Vertex AI, autenticado como la cuenta `app-agente` (ver
-[Vertex AI](#vertex-ai) para los requisitos):
+La llave se guarda solo en el Llavero (Keychain) de la máquina de quien la
+corre, nunca en el repo ni en secretos del pipeline. Rotarla: ver
+[docs/runbook.md](../../docs/runbook.md).
+
+### Corrida real
+
+El 29 nov 2026 el agente corrió en local con Gemini (llave de AI Studio,
+`gemini-3.5-flash`) sobre los planes de ejemplo:
+
+- 13 clasificaciones, una por violación;
+- 24 llamadas a herramientas, todas de solo lectura;
+- 3 violaciones escaladas a Jira: DEV-56, DEV-57 y DEV-58;
+- una segunda corrida no duplicó nada: encontró los 3 tickets abiertos por su
+  etiqueta `hallazgo-<hash>` y les agregó un comentario.
+
+**Trabajo futuro: Vertex AI con `app-agente`.** No está implementado: Vertex
+responde 403 mientras el proyecto siga en la prueba gratuita de GCP, así que
+el agente no usa todavía la cuenta `app-agente` ni corre en el pipeline. Lo
+que sigue describe cómo se haría (ver [Vertex AI](#vertex-ai)):
 
 ```bash
 export GOOGLE_GENAI_USE_VERTEXAI=TRUE
@@ -125,6 +143,104 @@ del pipeline y `hashEntradas` liga los dos.
 
 Sin `API_URL` no se registra nada y el comportamiento es el de antes.
 
+## PR de remediación
+
+Con `--proponer-pr`, por cada violación que el agente clasificó como
+`proponer_pr` se abre un PR con el cambio de Terraform. **El cambio no lo
+escribe el modelo**: lo hace una plantilla fija por control
+(`agente/remediacion.py`), después de validar la decisión.
+
+| Control | Plantilla |
+|---|---|
+| CO-NET-01 | En la regla de firewall señalada, `0.0.0.0/0` pasa a `35.235.240.0/20` (IAP) y `::/0` se quita |
+| CO-TAG-01 | El recurso recibe `labels = local.etiquetas` (o `var.etiquetas` dentro de un módulo); en Cloud SQL, `settings.user_labels`. Si ya tiene un mapa literal de una línea, se combina con `merge(...)` |
+| Los demás | Se omiten: «sin plantilla segura» |
+
+La plantilla busca el bloque `resource` por la dirección del plan (tipo y
+nombre; para `module.x.…` sigue el `source` de los módulos desde
+`infra/environments`). **Si no lo encuentra o hay más de uno, no adivina**: lo
+omite con el motivo. También omite lo que dejaría de ser mecánico: rangos o
+puertos en variables, una regla que también abre otros puertos (partirla es
+decisión de diseño), reglas `deny`, o etiquetas que ya vienen de una variable
+(entonces faltan en quien la pasa, no en el recurso). Aplicar la plantilla dos
+veces no cambia nada.
+
+Por cada cambio: rama `remediacion/<control>-<hash>`, commit que cita el
+control y los hallazgos, `git push` de esa rama y `gh pr create` con la
+violación, la explicación del agente (neutralizada como en el comentario), el
+diff y el aviso «Este PR lo propuso el agente; no se fusiona solo y pasa por la
+misma compuerta».
+
+- Nunca empuja a `main` ni fusiona: hay una barrera que rechaza `gh pr merge`,
+  `git merge`, `--force` y cualquier push a `main` o `master`.
+- Si el árbol de trabajo tiene cambios sin commit, no hace nada.
+- Los comandos van como lista de argumentos, sin shell.
+- El resultado no cambia el código de salida: eso lo decide la compuerta.
+
+```bash
+# Ver el diff y el texto del PR sin tocar git
+.venv/bin/python -m agente analizar --veredicto … --plan … --proponer-pr --simular
+```
+
+Los planes de ejemplo de `infra/policies/fixtures/` usan direcciones que no
+existen en `infra/` (`google_compute_firewall.allow_ssh`…), así que con ellos
+todo sale omitido con «no se encontró resource … en infra/».
+### Escalamiento a Jira
+
+Cuando una clasificación queda con `accion_sugerida: escalar_jira` (no hay una
+remediación segura que proponer en un PR; los secretos expuestos y los permisos
+amplios siempre caen aquí), `--escalar-jira` abre un ticket en Jira Cloud. Lo
+hace el código después de validar la decisión, no el modelo: el agente sigue
+sin herramientas que escriban.
+
+1. Crea un token de API en
+   [id.atlassian.com › Seguridad › Tokens de API](https://id.atlassian.com/manage-profile/security/api-tokens).
+   Mejor con una cuenta de servicio que solo pueda crear y comentar en el proyecto.
+2. Exporta las variables **en tu terminal o como secretos del pipeline, nunca en el repo**:
+
+| Variable | Para qué | Por defecto |
+|---|---|---|
+| `JIRA_URL` | Sitio de Jira Cloud, por ejemplo `https://equipo.atlassian.net` | — |
+| `JIRA_EMAIL` | Correo de la cuenta dueña del token | — |
+| `JIRA_TOKEN` | Token de API. Solo viaja en la cabecera Basic; nunca se imprime | — |
+| `JIRA_PROYECTO` | Clave del proyecto, por ejemplo `CO` | — |
+| `JIRA_TIPO` | Tipo de ticket | `Task` |
+| `JIRA_PRIORIDAD` | `1` pone la prioridad según la severidad (Crítica→Highest, Alta→High, Media→Medium, Baja→Low). Apagado por defecto porque muchos esquemas de proyecto no tienen el campo en la pantalla y Jira responde 400 | apagado |
+| `PR_URL` | Enlace al PR que se agrega a la descripción, si lo hay | — |
+
+```bash
+# Ver qué se crearía, sin tocar Jira (el agente sí necesita GOOGLE_API_KEY, como arriba)
+.venv/bin/python -m agente analizar \
+  --veredicto tests/datos/veredicto_violaciones.json \
+  --plan ../../infra/policies/fixtures/plan_violaciones.json \
+  --simular-jira
+
+# De verdad
+export JIRA_URL=https://<sitio>.atlassian.net JIRA_EMAIL=<correo> JIRA_PROYECTO=<clave>
+read -rs JIRA_TOKEN && export JIRA_TOKEN   # no queda en el historial
+.venv/bin/python -m agente analizar \
+  --veredicto tests/datos/veredicto_violaciones.json \
+  --plan ../../infra/policies/fixtures/plan_violaciones.json \
+  --escalar-jira
+```
+
+Cada ticket lleva el control, sus marcos, la severidad, el recurso, el
+ambiente, el origen (Plan o Drift), el commit, la explicación, el riesgo y la
+remediación sugerida, con las etiquetas `compliance-ops`, `hallazgo-<hash>` y
+el control en minúsculas (`co-sec-01`).
+
+- **No duplica.** `<hash>` son los primeros 12 hex de
+  `sha256(control|recurso|ambiente)`. Antes de crear, busca
+  `labels = "hallazgo-<hash>" AND statusCategory != Done`; si hay un ticket
+  abierto, le agrega un comentario. Si ya se cerró, el siguiente hallazgo abre
+  uno nuevo.
+- **Nunca bloquea.** Sin las cuatro variables obligatorias se omite y lo dice;
+  un error de red o de Jira (400, 401…) queda en el resumen por ticket. Ninguno
+  cambia el código de salida: eso lo decide la compuerta.
+- Una decisión `error_agente` no escala nada.
+- No corre en CI todavía: el pipeline no ejecuta el agente (Vertex pide cuenta
+  de pago).
+
 ## Si Gemini falla
 
 Con la llave gratuita es común que un modelo esté saturado (503). Cada llamada
@@ -160,7 +276,11 @@ ruta relativa (`infra/policies/fixtures/plan_violaciones.json`).
 
 ## Vertex AI
 
-En GCP el agente llama a Gemini por Vertex AI con su propia cuenta,
+> **Trabajo futuro.** Nada de esta sección corre hoy: Vertex exige una cuenta
+> de facturación de pago. El rol y la cuenta existen en Terraform; el agente
+> sigue usando la llave de AI Studio en local.
+
+En GCP el agente llamará a Gemini por Vertex AI con su propia cuenta,
 `app-agente`, sin llave. `module "iam"` le da un rol que solo concede
 `aiplatform.endpoints.predict` (decisión 19 de `docs/decisiones.md`): puede
 pedir respuestas al modelo y nada más.
@@ -202,6 +322,5 @@ demuestra nada sobre los permisos de `app-agente`.
 ## Siguiente
 
 - Agregar el paso del agente en `plan.yml`.
-- Escalar a Jira (DEV-51).
 - Desplegar en Cloud Run para el drift.
-- Proponer PR de remediación (DEV-50).
+- Correr `--proponer-pr` desde el pipeline, con un token que solo pueda crear ramas `remediacion/*` y PRs (DEV-50).
