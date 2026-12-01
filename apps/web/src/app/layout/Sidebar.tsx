@@ -1,9 +1,10 @@
 import complianceLogo from '@/assets/compliance-logo.jpeg'
+import { VERSION_APP } from '@/shared/model'
 import { useNavigation } from '@/shared/navigation'
 import { Icon } from '@/shared/ui'
 import { routes } from '../routes'
 
-const APP_VERSION = 'Compliance Ops · v2.4.1'
+const APP_VERSION = VERSION_APP
 
 export function Sidebar() {
   const { current, navigate } = useNavigation()

@@ -1,13 +1,7 @@
-import { Card, FuenteDeDatos, Icon } from '@/shared/ui'
+import { Card, Icon } from '@/shared/ui'
 import type { Kpi } from '../model'
 
-type KpiGridProps = {
-  kpis: Kpi[]
-  /** Ids de las tarjetas cuyas cifras vienen de la API; las demás son de ejemplo. */
-  enVivo: ReadonlySet<string>
-}
-
-export function KpiGrid({ kpis, enVivo }: KpiGridProps) {
+export function KpiGrid({ kpis }: { kpis: Kpi[] }) {
   return (
     <div className="kpi-grid">
       {kpis.map((kpi) => (
@@ -16,29 +10,15 @@ export function KpiGrid({ kpis, enVivo }: KpiGridProps) {
             <span>{kpi.label}</span>
             <Icon name={kpi.icon} />
           </div>
-          <strong>
-            {kpi.value}
-            {kpi.unit && <em>{kpi.unit}</em>}
-          </strong>
+          <strong>{kpi.value ?? '—'}</strong>
           {kpi.severityBreakdown && (
-            <div className="severity-row">
-              <i className="critical">{kpi.severityBreakdown.critical}</i>
-              <i className="high">{kpi.severityBreakdown.high}</i>
-              <i className="medium">{kpi.severityBreakdown.medium}</i>
+            <div className="severity-row" aria-label="Críticos, altos y medios">
+              <i className="critical" title="Críticos">{kpi.severityBreakdown.critical}</i>
+              <i className="high" title="Altos">{kpi.severityBreakdown.high}</i>
+              <i className="medium" title="Medios">{kpi.severityBreakdown.medium}</i>
             </div>
           )}
-          {kpi.footnote && (
-            <small>
-              {kpi.footnote.map((segment, index) =>
-                segment.emphasis ? (
-                  <b key={index}>{segment.text}</b>
-                ) : (
-                  <span key={index}>{segment.text}</span>
-                ),
-              )}
-            </small>
-          )}
-          <FuenteDeDatos fuente={enVivo.has(kpi.id) ? 'api' : 'ejemplo'} />
+          {kpi.footnote && <small className={kpi.value === null ? 'red-text' : undefined}>{kpi.footnote}</small>}
         </Card>
       ))}
     </div>

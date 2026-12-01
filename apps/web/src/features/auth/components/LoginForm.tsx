@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { hayApi } from '@/shared/api'
+import { VERSION_APP } from '@/shared/model'
 import { Button, Icon } from '@/shared/ui'
 import { authRepository, ErrorIdentidad, SinRol } from '../api/authRepository'
 import { useAuth } from '../state/AuthProvider'
@@ -128,7 +129,7 @@ export function LoginForm() {
       </div>
       <footer className="login-footer">
         <span>Uso exclusivo de personal autorizado</span>
-        <span>Compliance Ops · v2.4.1</span>
+        <span>{VERSION_APP}</span>
       </footer>
     </section>
   )

@@ -1,4 +1,4 @@
-import { Badge, CardHeader, DataTable, FuenteDeDatos, IconButton, type Column, type Fuente } from '@/shared/ui'
+import { Badge, CardHeader, DataTable, FuenteDeDatos, type Column, type Fuente } from '@/shared/ui'
 import type { EvidenceEntry } from '../model'
 
 const columns: Column<EvidenceEntry>[] = [
@@ -14,14 +14,9 @@ const columns: Column<EvidenceEntry>[] = [
   },
   { id: 'date', header: 'Fecha', render: (row) => row.dateLabel },
   { id: 'hash', header: 'Hash', render: (row) => <code>{row.hash}</code> },
-  { id: 'source', header: 'Fuente', render: (row) => row.source },
-  {
-    id: 'download',
-    header: '',
-    render: (row) => (
-      <IconButton icon="download" size={15} label={`Descargar evidencia ${row.id}`} />
-    ),
-  },
+  // Sin botón de descarga por fila: no descargaba nada. El paquete para
+  // auditoría sale de «Exportar para auditoría», que sí lo genera la API.
+  { id: 'source', header: 'Registró', render: (row) => row.source },
 ]
 
 type EvidenceLogCardProps = {
@@ -50,7 +45,7 @@ export function EvidenceLogCard({ entries, integra, fuente }: EvidenceLogCardPro
   const subtitulo =
     fuente === 'api'
       ? `${entries.length} ${entries.length === 1 ? 'evento' : 'eventos'} · cadena verificada en cada consulta`
-      : 'Bucket WORM · retención 7 años'
+      : 'Eventos de ejemplo: sin API no hay cadena que verificar'
 
   return (
     <DataTable
@@ -58,6 +53,7 @@ export function EvidenceLogCard({ entries, integra, fuente }: EvidenceLogCardPro
       columns={columns}
       rows={entries}
       rowKey={(row) => row.id}
+      emptyMessage="Todavía no hay eventos en el registro"
       header={
         <CardHeader
           title="Registro inmutable de evidencias"

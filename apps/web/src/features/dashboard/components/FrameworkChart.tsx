@@ -1,25 +1,15 @@
-import { Card, CardHeader, FuenteDeDatos, type Fuente } from '@/shared/ui'
+import { Card, CardHeader } from '@/shared/ui'
 import type { FrameworkScore } from '../model'
 
 /** Below this coverage a framework is drawn as a warning instead of on-track. */
 const WARNING_THRESHOLD = 90
 
-type FrameworkChartProps = {
-  scores: FrameworkScore[]
-  fuente: Fuente
-}
-
-export function FrameworkChart({ scores, fuente }: FrameworkChartProps) {
+export function FrameworkChart({ scores }: { scores: FrameworkScore[] }) {
   return (
     <Card className="chart-card">
       <CardHeader
         title="Cumplimiento por marco"
-        subtitle={
-          fuente === 'api'
-            ? 'Controles sin hallazgos abiertos, sobre el total de cada marco'
-            : 'Cobertura de controles activos'
-        }
-        aside={<FuenteDeDatos fuente={fuente} />}
+        subtitle="Controles sin hallazgos abiertos, sobre el total de cada marco"
       />
       <div className="framework-chart">
         {scores.map((item) => (
