@@ -36,17 +36,28 @@ function sinDato(base: Pick<Kpi, 'id' | 'label' | 'icon'>): Kpi {
 export function kpis(datos: DatosTablero): Kpi[] {
   const { resumen, hallazgos, ejecuciones, decisiones, evidencia } = datos
 
+  // El desglose por severidad cuenta solo los hallazgos abiertos, igual que
+  // la cifra grande. `porSeveridad` del resumen cuenta todos, cerrados
+  // incluidos: con duplicados ya cerrados la tarjeta decía «6» y debajo «12».
+  // Se calcula de la lista de hallazgos; si esa consulta falló, no se muestra
+  // un desglose que no cuadre.
+  const abiertosPorSeveridad = (severidad: string) =>
+    hallazgos.ok
+      ? hallazgos.dato.filter((h) => h.estado === 'Abierto' && h.severidad === severidad).length
+      : null
+  const criticos = abiertosPorSeveridad('Crítica')
+  const altos = abiertosPorSeveridad('Alta')
+  const medios = abiertosPorSeveridad('Media')
+
   const baseAbiertos = { id: 'open-findings', label: 'Hallazgos abiertos', icon: 'findings' } as const
   const abiertos: Kpi = resumen.ok
     ? {
         ...baseAbiertos,
         featured: true,
         value: String(resumen.dato.hallazgosAbiertos),
-        severityBreakdown: {
-          critical: resumen.dato.porSeveridad['Crítica'] ?? 0,
-          high: resumen.dato.porSeveridad['Alta'] ?? 0,
-          medium: resumen.dato.porSeveridad['Media'] ?? 0,
-        },
+        ...(criticos !== null && altos !== null && medios !== null
+          ? { severityBreakdown: { critical: criticos, high: altos, medium: medios } }
+          : {}),
       }
     : { ...sinDato(baseAbiertos), featured: true }
 
@@ -68,11 +79,13 @@ export function kpis(datos: DatosTablero): Kpi[] {
     ? {
         ...baseAgente,
         value: String(decisiones.dato.length),
-        footnote: plural(
-          decisiones.dato.reduce((suma, d) => suma + d.clasificaciones.length, 0),
-          'violación explicada',
-          'violaciones explicadas',
-        ),
+        // De la corrida más reciente, como en la pantalla del agente: un PR
+        // bloqueado se analiza en cada corrida y sumar todas repite las mismas.
+        footnote: `${plural(
+          decisiones.dato[0]?.clasificaciones.length ?? 0,
+          'violación',
+          'violaciones',
+        )} en la última corrida`,
       }
     : sinDato(baseAgente)
 
