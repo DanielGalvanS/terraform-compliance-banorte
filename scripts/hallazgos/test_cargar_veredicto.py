@@ -130,5 +130,42 @@ class Registro(unittest.TestCase):
         pedir_fn.assert_not_called()
 
 
+class SinDuplicarEntreCommits(unittest.TestCase):
+    """Un PR bloqueado se evalúa en cada commit: el hallazgo es el mismo."""
+
+    def claves(self, commit, pr="35"):
+        veredicto = {
+            "resultado": "bloqueado",
+            "commit": commit,
+            "violaciones": [
+                {"control": "CO-NET-01", "mensaje": "CO-NET-01: la regla 'google_compute_firewall.ssh' expone el puerto 22."}
+            ],
+        }
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False, encoding="utf-8") as archivo:
+            json.dump(veredicto, archivo)
+        self.addCleanup(os.unlink, archivo.name)
+        claves = []
+
+        def pedir(url, token, metodo="GET", cuerpo=None, clave=None):
+            if metodo == "GET":
+                return 200, {"controles": [{"codigo": "CO-NET-01", "titulo": "SSH", "severidad": "Crítica"}]}
+            claves.append(clave)
+            return 201, {}
+
+        argumentos = [archivo.name, "--api", "https://api.ejemplo"] + (["--pr", pr] if pr else [])
+        with mock.patch.dict(os.environ, {"API_TOKEN": "t"}), redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
+            self.assertEqual(cv.principal(argumentos, pedir), 0)
+        return claves
+
+    def test_mismo_pr_con_otro_commit_da_la_misma_clave(self):
+        self.assertEqual(self.claves("aaa1111"), self.claves("bbb2222"))
+
+    def test_otro_pr_da_otra_clave(self):
+        self.assertNotEqual(self.claves("aaa1111", pr="35"), self.claves("aaa1111", pr="36"))
+
+    def test_sin_pr_el_commit_distingue(self):
+        self.assertNotEqual(self.claves("aaa1111", pr=None), self.claves("bbb2222", pr=None))
+
+
 if __name__ == "__main__":
     unittest.main()
