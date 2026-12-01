@@ -422,8 +422,13 @@ jobs:
       # sanitizar.py): tipos, puertos, rangos y nombres de etiqueta, nunca
       # valores de secretos ni correos. La llave es de AI Studio y vive en el
       # secret GOOGLE_API_KEY; sin el secret, el agente no corre y se dice.
-      # Aquí no registra su decisión en la API: ci-plan tiene rol Pipeline, no
-      # Agente, y darle los dos mezclaría quién hace qué.
+      #
+      # Su decisión se registra en la API con la identidad del agente, no con
+      # la del pipeline: ci-plan tiene rol Pipeline y no puede registrar
+      # decisiones. El paso pide a IAM un ID token de app-agente (ci-plan tiene
+      # permiso solo para eso, ver infra/environments/dev/main.tf). Si el token
+      # no sale, el agente corre igual y comenta en el PR; solo no queda en la
+      # API, y la corrida lo avisa.
       - name: ¿Corre el agente?
         id: agente_aplica
         if: always() && steps.aviso.outputs.archivo != ''
@@ -458,15 +463,32 @@ jobs:
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           ARCHIVO: ${{ steps.aviso.outputs.archivo }}
           PR_URL: ${{ github.event.pull_request.html_url }}
+          API: ${{ steps.api.outputs.url }}
+          CUENTA_AGENTE: app-agente@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
         run: |
           set -uo pipefail
           python -m pip install --disable-pip-version-check --quiet -r requirements.txt
+
+          # Con token, el agente consulta hallazgos y excepciones en la API y
+          # registra su decisión. Sin token, solo comenta.
+          destino=()
+          if [ -n "${API}" ]; then
+            if token="$(python -m agente.token_api --cuenta "${CUENTA_AGENTE}" --audiencia compliance-ops-api)"; then
+              echo "::add-mask::${token}"
+              export API_TOKEN="${token}"
+              destino=(--api-url "${API}")
+            else
+              echo "::warning title=Agente sin API::No se obtuvo el token de ${CUENTA_AGENTE}; el agente comenta en el PR pero su decisión no queda en la API."
+            fi
+          fi
+
           python -m agente analizar \
             --veredicto "${GITHUB_WORKSPACE}/${ARCHIVO}" \
             --plan "${GITHUB_WORKSPACE}/infra/environments/${AMBIENTE}/plan.json" \
             --ambiente Dev --origen Plan \
             --salida "${GITHUB_WORKSPACE}/decision.json" \
-            --comentario "${GITHUB_WORKSPACE}/comentario_agente.md"
+            --comentario "${GITHUB_WORKSPACE}/comentario_agente.md" \
+            "${destino[@]}"
 
       # El comentario se publica también cuando el agente falló: la CLI lo
       # escribe igual, y que el agente no pudo opinar es algo que el revisor
