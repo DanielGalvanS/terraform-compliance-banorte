@@ -10,7 +10,7 @@ import { findingColumns } from './findingColumns'
 import { SeverityStats } from './SeverityStats'
 
 export function FindingsPage() {
-  const carga = useFindings()
+  const { carga, actualizar, actualizando } = useFindings()
   const { values, set, reset } = useFilters(defaultFindingFilters)
   const [selected, setSelected] = useState<Finding | null>(null)
   const toast = useToast()
@@ -22,7 +22,20 @@ export function FindingsPage() {
       description="Incumplimientos detectados en planes, eventos y estado real de GCP."
       // Sin «Exportar CSV»: no exportaba nada. El CSV real es el reporte de
       // cumplimiento de Evidencia y reportes, que incluye los hallazgos.
-      action={carga.estado === 'listo' ? <FuenteDeDatos fuente={carga.fuente} /> : undefined}
+      action={
+        carga.estado === 'listo' ? (
+          <>
+            <FuenteDeDatos fuente={carga.fuente} />
+            {/* Vuelve a pedir los datos sin recargar la página, que cerraría
+                la sesión. También se actualizan solos cada 30 s. */}
+            {carga.fuente === 'api' && (
+              <Button variant="secondary" icon="refresh" onClick={actualizar} disabled={actualizando}>
+                {actualizando ? 'Actualizando…' : 'Actualizar'}
+              </Button>
+            )}
+          </>
+        ) : undefined
+      }
     />
   )
 

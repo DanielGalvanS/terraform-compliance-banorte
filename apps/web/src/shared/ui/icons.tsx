@@ -76,6 +76,7 @@ export const iconPaths = {
   arrow: <path d="M5 12h14M14 7l5 5-5 5" />,
   close: <path d="m6 6 12 12M18 6 6 18" />,
   download: <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />,
+  refresh: <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />,
   play: <path d="m8 5 11 7-11 7Z" />,
   trash: <path d="M4 7h16M9 7V4h6v3M7 7l1 14h8l1-14M10 11v6M14 11v6" />,
   external: <path d="M14 3h7v7M10 14 21 3M18 13v7H4V6h7" />,
