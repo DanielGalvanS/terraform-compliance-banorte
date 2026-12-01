@@ -92,10 +92,11 @@ y comprueba su huella SHA-256 antes de hacerlo.
 | Detección de drift programada | `drift.yml` cada hora, lanzado por Cloud Scheduler a través de la API (el cron de GitHub queda de respaldo); registra cada corrida en la API. Ver [compuerta.md](compuerta.md) |
 | Cambios a mano en tiempo casi real | Audit log → Pub/Sub → API: hallazgo con quién, qué y cuándo, aviso en `#cmp-drift` y drift para confirmar (`infra/modules/eventos`) |
 | Notificación a Slack de hallazgos | En `plan.yml` con `.github/actions/notificar-slack`: avisa a `#cmp-hallazgos` cuando la compuerta bloquea o el evaluador falla. Requiere el secret `SLACK_WEBHOOK_HALLAZGOS` |
+| Notificación a Slack del análisis del agente | En `plan.yml` (`scripts/hallazgos/avisar_agente.py`): tras un bloqueo, manda a `#cmp-hallazgos` el resumen del agente y cada violación con su prioridad y acción sugerida. Mismo secret `SLACK_WEBHOOK_HALLAZGOS` |
 | Notificación a Slack de drift | En `drift.yml`: avisa a `#cmp-drift` cuando hay drift o no se pudo comparar, una vez al día mientras sea el mismo problema. Requiere el secret `SLACK_WEBHOOK_DRIFT` |
 | Notificación a Slack de aprobaciones | Descartada: la pantalla de aprobaciones ya la cubre, y el environment de GitHub avisa por su cuenta. Ver la decisión 22 en [decisiones.md](decisiones.md) |
 | Aprobación desde Slack | Fuera de alcance: exige endpoint público con verificación de firma, y duplicaría la fuente de verdad del environment de GitHub |
-| Escalamiento a tickets de Jira | Implementado en la CLI del agente (`--escalar-jira`, `apps/agent/agente/jira.py`), sin duplicar tickets abiertos. Se corre en local; no corre en CI porque el pipeline no ejecuta el agente |
+| Escalamiento a tickets de Jira | En `plan.yml`: el agente corre con `--escalar-jira` y abre o comenta un ticket por cada violación sin remediación segura en un PR (secretos expuestos, permisos amplios), sin duplicar tickets abiertos; el ticket se cita en el comentario del PR. Requiere los secrets `JIRA_EMAIL` y `JIRA_TOKEN`; sin ellos no escala y lo dice en el log |
 
 Con API, la pantalla de aprobaciones muestra las excepciones pendientes y las
 decide de verdad. Sin API (prototipo) muestra «Enviada por Slack» porque dibuja

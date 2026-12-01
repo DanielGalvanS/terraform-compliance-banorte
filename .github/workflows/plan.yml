@@ -465,6 +465,15 @@ jobs:
           PR_URL: ${{ github.event.pull_request.html_url }}
           API: ${{ steps.api.outputs.url }}
           CUENTA_AGENTE: app-agente@${{ vars.GCP_PROJECT_ID }}.iam.gserviceaccount.com
+          # Jira (RF-07): el agente abre o comenta un ticket por cada violación
+          # que no tiene una remediación segura en un PR (un secreto que hay
+          # que rotar, un permiso amplio). El sitio y el proyecto no son
+          # secretos; el correo y el token sí. Sin los dos secrets no escala y
+          # lo dice en el log, sin fallar.
+          JIRA_URL: ${{ vars.JIRA_URL || 'https://sii-nl-proyecto.atlassian.net' }}
+          JIRA_PROYECTO: ${{ vars.JIRA_PROYECTO || 'DEV' }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_TOKEN: ${{ secrets.JIRA_TOKEN }}
         run: |
           set -uo pipefail
           python -m pip install --disable-pip-version-check --quiet -r requirements.txt
@@ -482,13 +491,31 @@ jobs:
             fi
           fi
 
+          estado=0
           python -m agente analizar \
             --veredicto "${GITHUB_WORKSPACE}/${ARCHIVO}" \
             --plan "${GITHUB_WORKSPACE}/infra/environments/${AMBIENTE}/plan.json" \
             --ambiente Dev --origen Plan \
             --salida "${GITHUB_WORKSPACE}/decision.json" \
             --comentario "${GITHUB_WORKSPACE}/comentario_agente.md" \
-            "${destino[@]}"
+            --escalar-jira \
+            "${destino[@]}" 2> "${RUNNER_TEMP}/agente.log" || estado=$?
+          cat "${RUNNER_TEMP}/agente.log" >&2
+
+          # Lo que pasó en Jira va también al comentario del PR: quien revisa
+          # ve ahí mismo el ticket que se abrió. Solo cuando hubo tickets; que
+          # no hubiera nada que escalar no es noticia.
+          comentario="${GITHUB_WORKSPACE}/comentario_agente.md"
+          tickets="$(grep -E '^jira: (creado|comentado|falló) ' "${RUNNER_TEMP}/agente.log" 2>/dev/null || true)"
+          if [ -n "${tickets}" ] && [ -f "${comentario}" ]; then
+            {
+              echo ""
+              echo "**Escalamiento a Jira**"
+              echo ""
+              sed -e 's/^jira: /- /' -e 's/[<>@`|]//g' <<< "${tickets}"
+            } >> "${comentario}"
+          fi
+          exit "${estado}"
 
       # El comentario se publica también cuando el agente falló: la CLI lo
       # escribe igual, y que el agente no pudo opinar es algo que el revisor
@@ -508,6 +535,19 @@ jobs:
               repo: context.repo.repo,
               body: cuerpo,
             })
+
+      # El aviso de la compuerta dice qué se bloqueó; este, lo que añade el
+      # agente: qué atender primero y qué acción sugiere. Mismo canal y mismo
+      # secret. Nunca falla el job: sin webhook deja un aviso en la corrida.
+      - name: Avisar a Slack del análisis del agente
+        if: always() && hashFiles('decision.json') != ''
+        continue-on-error: true
+        env:
+          SLACK_WEBHOOK: ${{ secrets.SLACK_WEBHOOK_HALLAZGOS }}
+          URL_PR: ${{ github.event.pull_request.html_url }}
+          TITULO_PR: ${{ github.event.pull_request.title }}
+          URL_EJECUCION: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: python3 scripts/hallazgos/avisar_agente.py decision.json
 
       # Solo el veredicto, el resumen sin valores y la decisión del agente
       # (que solo trae lo que ya dice el veredicto más su explicación). Nunca
