@@ -70,6 +70,8 @@ export type TerraformModule = {
   name: string
   description: string
   icon: 'inventory' | 'shield' | 'cloud' | 'lock'
+  /** Verdadero si no es una carpeta de `infra/modules` (por ejemplo «raíz»). */
+  ajeno?: boolean
 }
 
 export type InventorySummary = {

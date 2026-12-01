@@ -27,6 +27,7 @@ export const inventoryRepository = {
               ? 'Declarados en el ambiente, fuera de un módulo'
               : 'No corresponde a una carpeta de infra/modules',
           icon: 'inventory',
+          ajeno: true,
         }),
       )
     return [...MODULOS, ...otros]
@@ -52,7 +53,12 @@ export const inventoryRepository = {
       },
       {
         label: 'Módulos activos',
-        value: String(new Set(rows.map((row) => row.module)).size),
+        // Solo carpetas de infra/modules: «raíz» no es un módulo aprobado.
+        value: String(
+          new Set(
+            rows.map((row) => row.module).filter((nombre) => MODULOS.some((m) => m.name === nombre)),
+          ).size,
+        ),
         footnote: 'Módulos aprobados en uso',
       },
       {
@@ -83,7 +89,14 @@ export const inventoryRepository = {
   /** Filtering lives next to the data so pages stay declarative. */
   queryResources({ module, search }: ResourceQuery, rows: Resource[]): Resource[] {
     const needle = search.trim().toLowerCase()
-    return rows.filter(
+    // Primero lo que vive en un módulo aprobado, por módulo y nombre; al final
+    // lo que el ambiente declara suelto (las APIs habilitadas son la mayoría).
+    const orden = (item: Resource) => (MODULOS.some((m) => m.name === item.module) ? 0 : 1)
+    const ordenadas = [...rows].sort(
+      (a, b) =>
+        orden(a) - orden(b) || a.module.localeCompare(b.module) || a.name.localeCompare(b.name),
+    )
+    return ordenadas.filter(
       (item) =>
         (module === ALL_MODULES || item.module === module) &&
         (item.name.toLowerCase().includes(needle) || item.type.toLowerCase().includes(needle)),
