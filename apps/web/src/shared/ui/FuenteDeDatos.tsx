@@ -4,16 +4,14 @@ import { Badge } from './Badge'
 export type Fuente = 'api' | 'ejemplo'
 
 /**
- * Dice de dónde salieron los datos en pantalla.
+ * Avisa cuando lo que hay en pantalla NO es la situación real.
  *
- * Mientras el prototipo conviva con la API real, confundir una cosa con la
- * otra es fácil y caro: alguien podría tomar un dato de ejemplo por la postura
- * real de producción.
+ * Los datos de la API son el caso normal y no llevan marca: con todas las
+ * pantallas leyendo de la API, un «Datos en vivo» en cada una era ruido, y
+ * además sugería que alguna otra no lo estaba. La marca queda solo para la
+ * excepción: los datos de ejemplo del prototipo (sin `VITE_API_URL`), que
+ * alguien podría tomar por la postura real.
  */
 export function FuenteDeDatos({ fuente }: { fuente: Fuente }) {
-  return fuente === 'api' ? (
-    <Badge tone="success">Datos en vivo</Badge>
-  ) : (
-    <Badge tone="warning">Datos de ejemplo</Badge>
-  )
+  return fuente === 'api' ? null : <Badge tone="warning">Datos de ejemplo</Badge>
 }
