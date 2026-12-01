@@ -19,6 +19,7 @@ const ETIQUETAS: TagValues = {
 
 function resource(
   name: string,
+  type: string,
   module: string,
   state: ComplianceState,
   /** `false` para los tipos que GCP no deja etiquetar (red, firewall). */
@@ -30,10 +31,11 @@ function resource(
   for (const clave of etiquetasFaltantes) delete valores[clave]
 
   return {
+    address: `module.${module}.${type}.${name}`,
     name,
+    type,
     module,
-    // Los módulos son carpetas del repositorio, sin versión propia.
-    moduleVersion: 'local',
+    location: 'us-central1',
     environment: AMBIENTE,
     state,
     tags: etiquetable ? tagsFromValues(valores) : [],
@@ -41,12 +43,12 @@ function resource(
 }
 
 export const resources: Resource[] = [
-  resource('mdc-dev', 'network', 'Conforme', false),
-  resource('mdc-dev-privada', 'network', 'Conforme', false),
-  resource('mdc-dev-permitir-ssh-iap', 'firewall', 'Conforme', false),
-  resource('vm-mdc-dev-01', 'compute', 'Conforme'),
-  resource('vm-mdc-dev-02', 'compute', 'Sin etiqueta', true, ['centro_costos']),
-  resource('sql-mdc-dev-01', 'sql', 'Conforme'),
-  resource('api-mdc-dev', 'cloud_run', 'Conforme'),
-  resource('web-mdc-dev', 'cloud_run', 'Conforme'),
+  resource('mdc-dev', 'google_compute_network', 'network', 'Conforme', false),
+  resource('mdc-dev-privada', 'google_compute_subnetwork', 'network', 'Conforme', false),
+  resource('mdc-dev-permitir-ssh-iap', 'google_compute_firewall', 'firewall', 'Conforme', false),
+  resource('vm-mdc-dev-01', 'google_compute_instance', 'compute', 'Conforme'),
+  resource('vm-mdc-dev-02', 'google_compute_instance', 'compute', 'Sin etiqueta', true, ['centro_costos']),
+  resource('sql-mdc-dev-01', 'google_sql_database_instance', 'sql', 'Conforme'),
+  resource('api-mdc-dev', 'google_cloud_run_v2_service', 'cloud_run', 'Conforme'),
+  resource('web-mdc-dev', 'google_cloud_run_v2_service', 'cloud_run', 'Conforme'),
 ]

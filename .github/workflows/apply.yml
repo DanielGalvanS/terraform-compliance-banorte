@@ -49,6 +49,7 @@ jobs:
     outputs:
       huella: ${{ steps.huella.outputs.sha256 }}
       resultado: ${{ steps.compuerta.outputs.resultado }}
+      veredicto: ${{ steps.veredicto.outputs.resultado }}
     # Variables de Terraform desde las variables de GitHub. Las opcionales se
     # exportan en un paso aparte.
     env:
@@ -126,6 +127,14 @@ jobs:
           infra/pipelines/scripts/policy_check.sh \
             "infra/environments/${{ inputs.ambiente }}/plan.json" veredicto.json
           echo "resultado=conforme" >> "$GITHUB_OUTPUT"
+
+      # Para el historial: si la compuerta paró el apply, el registro debe
+      # decir «bloqueado» y no un fallo cualquiera. Solo lee; no decide nada.
+      - name: Leer el veredicto
+        id: veredicto
+        if: always()
+        run: |
+          echo "resultado=$(jq -r '.resultado // "error"' veredicto.json 2>/dev/null || echo error)" >> "$GITHUB_OUTPUT"
 
       # La huella ata la aprobación a un plan concreto. El trabajo de aplicar
       # la vuelve a calcular y se niega a seguir si no coincide.
@@ -348,3 +357,120 @@ jobs:
             gh api -X DELETE "repos/${GITHUB_REPOSITORY}/actions/artifacts/${id}"
             echo "Borrado ${NOMBRE} (id ${id})."
           done
+
+  # HISTORIAL E INVENTARIO
+  # Deja en la API cómo terminó este apply (aplicado, bloqueado, rechazado,
+  # fallido), quién lo aprobó según GitHub y la huella del plan, y, si se
+  # aplicó, la foto nueva del inventario. Es un job aparte y con ci-plan, la
+  # cuenta de solo lectura: no corre dentro del environment (no vuelve a pedir
+  # aprobación) y no puede estorbar al apply. Si algo de aquí falla, la corrida
+  # no se pone en rojo por eso: queda un aviso.
+  registrar:
+    name: Registrar la corrida y el inventario
+    runs-on: ubuntu-24.04
+    needs: [planear, aplicar]
+    if: always() && needs.planear.result != 'skipped'
+    continue-on-error: true
+    permissions:
+      contents: read
+      id-token: write
+      # Para leer quién aprobó o rechazó en el environment.
+      actions: read
+    env:
+      TF_STATE_BUCKET: ${{ vars.TF_STATE_BUCKET }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+          terraform_wrapper: false
+
+      # Un solo paso da las dos cosas: credenciales de ci-plan para leer el
+      # estado y el ID token con el que la API le reconoce el rol Pipeline.
+      - name: Autenticar en GCP (solo lectura) y token para la API
+        id: token_api
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT_PLAN }}
+          token_format: id_token
+          id_token_audience: compliance-ops-api
+          id_token_include_email: true
+
+      - name: terraform init
+        working-directory: infra/environments/${{ inputs.ambiente }}
+        run: |
+          terraform init -input=false -no-color \
+            -backend-config="bucket=${TF_STATE_BUCKET}" \
+            -backend-config="prefix=mdc/${AMBIENTE}"
+
+      - name: URL de la API
+        id: api
+        working-directory: infra/environments/${{ inputs.ambiente }}
+        run: |
+          set -euo pipefail
+          url="$(terraform output -raw url_api)"
+          case "${url}" in
+            https://*) echo "url=${url}" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::warning title=Sin URL de la API::El estado no trae la salida url_api"; exit 1 ;;
+          esac
+
+      - name: Registrar la corrida en la API
+        if: always() && steps.api.outputs.url != ''
+        continue-on-error: true
+        env:
+          API_TOKEN: ${{ steps.token_api.outputs.id_token }}
+          API: ${{ steps.api.outputs.url }}
+          GH_TOKEN: ${{ github.token }}
+          PLANEAR: ${{ needs.planear.result }}
+          APLICAR: ${{ needs.aplicar.result }}
+          VEREDICTO: ${{ needs.planear.outputs.veredicto }}
+          HUELLA: ${{ needs.planear.outputs.huella }}
+        run: |
+          set -uo pipefail
+          case "${APLICAR}" in
+            success) resultado=aplicado ;;
+            cancelled) resultado=cancelado ;;
+            skipped)
+              if [ "${VEREDICTO}" = "bloqueado" ]; then resultado=bloqueado
+              elif [ "${PLANEAR}" = "cancelled" ]; then resultado=cancelado
+              else resultado=fallido
+              fi ;;
+            *) resultado=fallido ;;
+          esac
+          # Quién aprobó o rechazó lo dice GitHub. Si no se puede leer, la
+          # corrida se registra igual, sin atribuírsela a nadie.
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/approvals" \
+            > "${RUNNER_TEMP}/aprobaciones.json" 2>/dev/null || echo '[]' > "${RUNNER_TEMP}/aprobaciones.json"
+          python3 scripts/hallazgos/registrar_corrida.py --tipo apply --resultado "${resultado}" \
+            --huella "${HUELLA}" --aprobaciones "${RUNNER_TEMP}/aprobaciones.json" \
+            --api "${API}" --ambiente "${AMBIENTE^}" || {
+              echo "::warning title=Historial::El apply no quedó registrado en la API."
+              exit 1
+            }
+
+      # Solo tras un apply correcto: es cuando el estado cambió. El JSON del
+      # estado va fuera del workspace, no se publica y se borra aquí mismo.
+      - name: Publicar el inventario en la API
+        if: always() && steps.api.outputs.url != '' && needs.aplicar.result == 'success'
+        continue-on-error: true
+        working-directory: infra/environments/${{ inputs.ambiente }}
+        env:
+          API_TOKEN: ${{ steps.token_api.outputs.id_token }}
+          API: ${{ steps.api.outputs.url }}
+        run: |
+          set -uo pipefail
+          estado="${RUNNER_TEMP}/estado.json"
+          codigo=0
+          if terraform show -json > "${estado}"; then
+            python3 "${GITHUB_WORKSPACE}/scripts/hallazgos/cargar_inventario.py" "${estado}" \
+              --api "${API}" --ambiente "${AMBIENTE^}" --origen apply --modulos main.tf || codigo=$?
+          else
+            codigo=1
+          fi
+          rm -f "${estado}"
+          if [ "${codigo}" -ne 0 ]; then
+            echo "::warning title=Inventario::El inventario no quedó publicado en la API."
+          fi
+          exit "${codigo}"

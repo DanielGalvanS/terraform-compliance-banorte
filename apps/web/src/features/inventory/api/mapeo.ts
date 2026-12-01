@@ -1,5 +1,5 @@
-import type { RecursoApi } from '@/shared/api'
-import type { ComplianceState, Resource } from '../model'
+import type { RecursoApi, RespuestaRecursos } from '@/shared/api'
+import type { ComplianceState, InventoryPhoto, Resource } from '../model'
 import type { Tag } from '@/shared/ui'
 
 /**
@@ -21,11 +21,24 @@ export function desdeApi(recurso: RecursoApi): Resource {
   }))
 
   return {
+    address: recurso.direccion,
     name: recurso.nombre,
+    type: recurso.tipo,
     module: recurso.modulo,
-    moduleVersion: recurso.version,
+    location: recurso.ubicacion,
     environment: recurso.ambiente,
     state: recurso.estado as ComplianceState,
     tags: [...declaradas, ...ausentes],
+  }
+}
+
+export function fotoDesdeApi(foto: RespuestaRecursos['fotos'][number]): InventoryPhoto {
+  return {
+    environment: foto.ambiente,
+    origin: foto.origen,
+    commit: foto.commit,
+    url: foto.url,
+    takenAt: foto.tomadaEn,
+    total: foto.total,
   }
 }

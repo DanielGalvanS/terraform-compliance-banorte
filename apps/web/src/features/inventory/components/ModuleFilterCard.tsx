@@ -14,7 +14,7 @@ export function ModuleFilterCard({ modules, counts, selected, onSelect }: Module
     <Card className="modules">
       <CardHeader
         title="Módulos Terraform"
-        subtitle={`${modules.length} aprobados en infra/modules · selecciona para filtrar`}
+        subtitle={`${modules.filter((m) => !m.ajeno).length} aprobados en infra/modules · selecciona para filtrar`}
       />
       <div className="module-list">
         <button

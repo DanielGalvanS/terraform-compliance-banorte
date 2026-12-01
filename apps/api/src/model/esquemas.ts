@@ -37,6 +37,7 @@ export const Accion = z.enum([
   'registrarHallazgo',
   'registrarDecision',
   'registrarEjecucion',
+  'registrarInventario',
   'lanzarDrift',
   'registrarCambioNube',
 ])

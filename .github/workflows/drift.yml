@@ -306,6 +306,40 @@ jobs:
             *) echo "::warning title=Historial::La API respondió ${codigo}; la corrida no quedó registrada"; exit 1 ;;
           esac
 
+      # INVENTARIO
+      # Este job ya leyó el estado de Terraform para comparar, así que es el
+      # que mantiene al día el inventario de la plataforma: manda a la API qué
+      # recursos declara el estado, con una lista de permitidos (dirección,
+      # tipo, nombre, módulo, proveedor, ubicación y etiquetas). El JSON del
+      # estado trae llaves y certificados en claro: se escribe fuera del
+      # workspace, no se publica como artefacto y se borra al terminar el paso.
+      # Si el plan falló no hay estado confiable que leer, y no se manda nada.
+      - name: Publicar el inventario en la API
+        if: always() && steps.token_api.outcome == 'success' && steps.plan.outputs.estado != '1'
+        continue-on-error: true
+        working-directory: infra/environments/${{ env.AMBIENTE }}
+        env:
+          API_TOKEN: ${{ steps.token_api.outputs.id_token }}
+        run: |
+          set -uo pipefail
+          url_api="$(terraform output -raw url_api)" || {
+            echo "::warning title=Inventario::El estado no trae la salida url_api; no se publica el inventario."
+            exit 1
+          }
+          estado="${RUNNER_TEMP}/estado.json"
+          codigo=0
+          if terraform show -json > "${estado}"; then
+            python3 "${GITHUB_WORKSPACE}/scripts/hallazgos/cargar_inventario.py" "${estado}" \
+              --api "${url_api}" --ambiente "${AMBIENTE^}" --origen drift --modulos main.tf || codigo=$?
+          else
+            codigo=1
+          fi
+          rm -f "${estado}"
+          if [ "${codigo}" -ne 0 ]; then
+            echo "::warning title=Inventario::El inventario no quedó publicado en la API. El resultado del drift no cambia."
+          fi
+          exit "${codigo}"
+
       # Al final, para que el reporte y la evidencia se publiquen siempre. Una
       # corrida fallida es la alerta: GitHub la marca en rojo y avisa por
       # correo.

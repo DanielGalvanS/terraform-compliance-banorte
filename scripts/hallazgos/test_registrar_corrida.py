@@ -123,5 +123,90 @@ class Principal(unittest.TestCase):
         self.assertEqual(json.loads(salida)["tipo"], "plan")
 
 
+HUELLA = "a" * 64
+APROBADA = [{"state": "approved", "comment": "Plan revisado", "user": {"login": "revisora"}}]
+RECHAZADA = [{"state": "rejected", "comment": "Falta el ticket", "user": {"login": "revisor"}}]
+
+
+class ApplyYDespliegue(unittest.TestCase):
+    def cuerpo(self, tipo, resultado, **extra):
+        return rc.a_ejecucion_con_aprobacion(tipo, resultado, ENTORNO, "Dev", AHORA, **extra)
+
+    def test_un_apply_aplicado_lleva_huella_y_quien_aprobo(self):
+        cuerpo = self.cuerpo("apply", "aplicado", huella=HUELLA, aprobaciones=APROBADA)
+        self.assertEqual(cuerpo["clave"], "github:123:2:apply")
+        self.assertEqual((cuerpo["tipo"], cuerpo["resultado"]), ("apply", "aplicado"))
+        self.assertEqual(cuerpo["huellaPlan"], HUELLA)
+        self.assertEqual(cuerpo["aprobadaPor"], "revisora")
+        self.assertEqual(cuerpo["comentarioAprobacion"], "Plan revisado")
+        self.assertEqual(cuerpo["commit"], "f" * 40)
+        self.assertIsNone(cuerpo["pullRequest"])
+
+    def test_aplicado_sin_huella_valida_no_se_registra(self):
+        for huella in (None, "", "no-es-una-huella", "A" * 64):
+            with self.assertRaises(ValueError):
+                self.cuerpo("apply", "aplicado", huella=huella, aprobaciones=APROBADA)
+
+    def test_un_rechazo_en_el_environment_manda_sobre_el_fallo_del_job(self):
+        cuerpo = self.cuerpo("apply", "fallido", huella=HUELLA, aprobaciones=RECHAZADA)
+        self.assertEqual(cuerpo["resultado"], "rechazado")
+        self.assertEqual(cuerpo["aprobadaPor"], "revisor")
+        self.assertEqual(cuerpo["comentarioAprobacion"], "Falta el ticket")
+
+    def test_sin_aprobaciones_no_se_atribuye_a_nadie(self):
+        cuerpo = self.cuerpo("apply", "bloqueado")
+        self.assertIsNone(cuerpo["aprobadaPor"])
+        self.assertIsNone(cuerpo["comentarioAprobacion"])
+        self.assertIsNone(cuerpo["huellaPlan"])
+
+    def test_un_despliegue_no_lleva_huella(self):
+        cuerpo = self.cuerpo("despliegue", "desplegado", huella=HUELLA, aprobaciones=APROBADA)
+        self.assertEqual(cuerpo["clave"], "github:123:2:despliegue")
+        self.assertIsNone(cuerpo["huellaPlan"])
+        self.assertEqual(cuerpo["aprobadaPor"], "revisora")
+
+    def test_un_resultado_que_no_corresponde_al_tipo_se_rechaza(self):
+        for tipo, resultado in (("apply", "desplegado"), ("despliegue", "aplicado"), ("apply", "conforme"), ("apply", "")):
+            with self.assertRaises(ValueError):
+                self.cuerpo(tipo, resultado, huella=HUELLA)
+
+
+class PrincipalApply(unittest.TestCase):
+    def correr(self, argumentos, entorno=ENTORNO):
+        llamadas = []
+
+        def pedir(url, token, metodo="GET", cuerpo=None, clave=None):
+            llamadas.append((url, metodo, cuerpo))
+            return 201, {}
+
+        salida, errores = io.StringIO(), io.StringIO()
+        with redirect_stdout(salida), redirect_stderr(errores):
+            codigo = rc.principal(["--api", "https://api.ejemplo", *argumentos], pedir, entorno)
+        return codigo, llamadas, errores.getvalue()
+
+    def test_registra_un_apply_con_las_aprobaciones_de_github(self):
+        ruta = archivo_con(json.dumps(APROBADA))
+        self.addCleanup(os.unlink, ruta)
+        codigo, llamadas, _ = self.correr(
+            ["--tipo", "apply", "--resultado", "aplicado", "--huella", HUELLA, "--aprobaciones", ruta]
+        )
+        self.assertEqual(codigo, 0)
+        url, metodo, cuerpo = llamadas[0]
+        self.assertEqual((url, metodo), ("https://api.ejemplo/api/v1/ejecuciones", "POST"))
+        self.assertEqual((cuerpo["resultado"], cuerpo["aprobadaPor"]), ("aplicado", "revisora"))
+
+    def test_un_archivo_de_aprobaciones_ilegible_no_impide_registrar(self):
+        ruta = archivo_con("esto no es JSON")
+        self.addCleanup(os.unlink, ruta)
+        codigo, llamadas, _ = self.correr(["--tipo", "despliegue", "--resultado", "desplegado", "--aprobaciones", ruta])
+        self.assertEqual(codigo, 0)
+        self.assertIsNone(llamadas[0][2]["aprobadaPor"])
+
+    def test_aplicado_sin_huella_no_llama_a_la_api(self):
+        codigo, llamadas, errores = self.correr(["--tipo", "apply", "--resultado", "aplicado"])
+        self.assertEqual((codigo, llamadas), (2, []))
+        self.assertIn("huella", errores)
+
+
 if __name__ == "__main__":
     unittest.main()
