@@ -41,6 +41,11 @@ import {
   type HallazgosRepositorio,
 } from './repositorios/hallazgosRepositorio.ts'
 import {
+  inventarioEnMemoria,
+  inventarioEnPostgres,
+  type InventarioRepositorio,
+} from './repositorios/inventarioRepositorio.ts'
+import {
   excepcionesDeEjemplo,
   hallazgosDeEjemplo,
   recursosDeEjemplo,
@@ -84,6 +89,7 @@ type Opciones = {
   evidencia?: EvidenciaRepositorio
   decisiones?: DecisionesRepositorio
   ejecuciones?: EjecucionesRepositorio
+  inventario?: InventarioRepositorio
   verificador?: Verificador
   /** Para probar los avisos sin Slack ni GitHub. */
   avisador?: Avisador
@@ -134,6 +140,7 @@ export async function construirApp({
   evidencia,
   decisiones,
   ejecuciones,
+  inventario,
   verificador,
   avisador,
   lanzador,
@@ -237,6 +244,9 @@ export async function construirApp({
   // Sin semilla: no hay corridas de ejemplo que valga la pena inventar.
   const repositorioEjecuciones =
     ejecuciones ?? (base === undefined ? ejecucionesEnMemoria() : ejecucionesEnPostgres(base.db))
+  // Sin semilla: la foto la manda el pipeline después de leer el estado.
+  const repositorioInventario =
+    inventario ?? (base === undefined ? inventarioEnMemoria() : inventarioEnPostgres(base.db))
 
   app.get(
     '/salud',
@@ -320,7 +330,16 @@ export async function construirApp({
     { prefix: PREFIJO },
   )
   await app.register(
-    rutasRecursos(catalogo, recursosDeEjemplo, repositorio, repositorioExcepciones),
+    rutasRecursos(
+      catalogo,
+      repositorioInventario,
+      // Con base de datos, el inventario es la foto del estado de Terraform o
+      // nada. Los recursos de ejemplo solo acompañan al modo sin base, igual
+      // que los hallazgos de ejemplo.
+      base === undefined ? recursosDeEjemplo : null,
+      repositorio,
+      repositorioExcepciones,
+    ),
     { prefix: PREFIJO },
   )
 

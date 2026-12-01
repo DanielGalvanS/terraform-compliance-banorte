@@ -33,6 +33,12 @@ import {
   type HallazgosRepositorio,
 } from '../src/repositorios/hallazgosRepositorio.ts'
 import {
+  inventarioEnMemoria,
+  inventarioEnPostgres,
+  type InventarioRepositorio,
+} from '../src/repositorios/inventarioRepositorio.ts'
+import type { NuevaFotoInventario } from '../src/model/inventario.ts'
+import {
   decisionesEnPostgres,
   excepcionesEnPostgres,
   hallazgosEnPostgres,
@@ -44,6 +50,7 @@ type Repositorios = {
   excepciones: ExcepcionesRepositorio
   decisiones: DecisionesRepositorio
   ejecuciones: EjecucionesRepositorio
+  inventario: InventarioRepositorio
 }
 
 const URL_PRUEBAS = process.env['PRUEBAS_DATABASE_URL']
@@ -111,6 +118,34 @@ const nuevaDecision = (cambios: Partial<DecisionAgente> = {}): Omit<DecisionAgen
   hashEntradas: `sha256:${'a'.repeat(64)}`,
   error: null,
   registradaPor: 'agente',
+  ...cambios,
+})
+
+const nuevaFoto = (cambios: Partial<NuevaFotoInventario> = {}): NuevaFotoInventario => ({
+  origen: 'drift',
+  commit: 'abc1234',
+  url: 'https://github.com/org/repo/actions/runs/123',
+  tomadaEn: '2026-11-30T10:00:00+00:00',
+  recursos: [
+    {
+      direccion: 'module.compute.google_compute_instance.estas["vm-01"]',
+      nombre: 'vm-01',
+      tipo: 'google_compute_instance',
+      modulo: 'compute',
+      proveedor: 'google',
+      ubicacion: 'us-central1-a',
+      etiquetas: { duenio: 'plataforma', ambiente: 'dev' },
+    },
+    {
+      direccion: 'module.red.google_compute_network.esta',
+      nombre: 'mdc-dev',
+      tipo: 'google_compute_network',
+      modulo: 'network',
+      proveedor: 'google',
+      ubicacion: null,
+      etiquetas: {},
+    },
+  ],
   ...cambios,
 })
 
@@ -308,6 +343,34 @@ function contrato(nombre: string, preparar: () => Promise<Repositorios>) {
       })
     })
 
+    describe('inventario', () => {
+      it('guarda una foto por ambiente y la devuelve tal cual', async () => {
+        expect(await r.inventario.obtener('Dev')).toBeNull()
+        expect(await r.inventario.listar()).toEqual([])
+        const foto = nuevaFoto()
+        const guardada = await r.inventario.guardar('Dev', foto, 'Pipeline')
+        expect(guardada).toMatchObject({ ...foto, ambiente: 'Dev', registradaPor: 'Pipeline' })
+        expect(await r.inventario.obtener('Dev')).toEqual(guardada)
+        expect(await r.inventario.obtener('Prod')).toBeNull()
+      })
+
+      // El inventario es lo que hay ahora: la foto nueva sustituye a la vieja.
+      it('una foto nueva reemplaza a la anterior del mismo ambiente', async () => {
+        await r.inventario.guardar('Dev', nuevaFoto(), 'Pipeline')
+        const otra = nuevaFoto({ commit: 'def5678', origen: 'apply', recursos: [] })
+        await r.inventario.guardar('Dev', otra, 'Pipeline')
+        const fotos = await r.inventario.listar()
+        expect(fotos).toHaveLength(1)
+        expect(fotos[0]).toMatchObject({ commit: 'def5678', origen: 'apply', recursos: [] })
+      })
+
+      it('lista las fotos en orden de ambiente', async () => {
+        await r.inventario.guardar('Prod', nuevaFoto(), 'Pipeline')
+        await r.inventario.guardar('Dev', nuevaFoto(), 'Pipeline')
+        expect((await r.inventario.listar()).map((f) => f.ambiente)).toEqual(['Dev', 'Prod'])
+      })
+    })
+
     describe('decisiones del agente', () => {
       it('guarda una decisión completa y la encuentra por id y por ejecución', async () => {
         const datos = nuevaDecision()
@@ -335,6 +398,7 @@ contrato('memoria', async () => ({
   excepciones: excepcionesEnMemoria([] as ExcepcionGuardada[]),
   decisiones: decisionesEnMemoria(),
   ejecuciones: ejecucionesEnMemoria(),
+  inventario: inventarioEnMemoria(),
 }))
 
 if (URL_PRUEBAS !== undefined) {
@@ -354,6 +418,7 @@ if (URL_PRUEBAS !== undefined) {
       excepciones: excepcionesEnPostgres(base.db),
       decisiones: decisionesEnPostgres(base.db),
       ejecuciones: ejecucionesEnPostgres(base.db),
+      inventario: inventarioEnPostgres(base.db),
     }
   })
 
@@ -362,7 +427,11 @@ if (URL_PRUEBAS !== undefined) {
       base ??= conectar(URL_PRUEBAS)
       await base.sql`drop schema public cascade`
       await base.sql`create schema public`
-      expect(await migrar(base.sql)).toEqual(['0001_inicial.sql', '0002_ejecuciones.sql'])
+      expect(await migrar(base.sql)).toEqual([
+        '0001_inicial.sql',
+        '0002_ejecuciones.sql',
+        '0003_inventario.sql',
+      ])
       expect(await migrar(base.sql)).toEqual([])
     })
 
@@ -397,7 +466,15 @@ if (URL_PRUEBAS !== undefined) {
       const vacia = await primera.inject(conToken({ method: 'GET', url: `${PREFIJO}/hallazgos` }))
       expect(vacia.json().hallazgos).toEqual([])
 
+      // Con base de datos nunca se sirven los recursos de ejemplo.
+      const sinFoto = await primera.inject(conToken({ method: 'GET', url: `${PREFIJO}/recursos` }))
+      expect(sinFoto.json()).toMatchObject({ recursos: [], fuente: 'sin_foto', fotos: [] })
+
       const tokenPipeline = await tokenDe(USUARIOS.pipeline)
+      const foto = await primera.inject(
+        conToken({ method: 'PUT', url: `${PREFIJO}/inventario/Dev`, payload: nuevaFoto() }, tokenPipeline),
+      )
+      expect(foto.statusCode).toBe(200)
       const creado = await primera.inject(
         conToken({ method: 'POST', url: `${PREFIJO}/hallazgos`, payload: nuevoHallazgo() }, tokenPipeline),
       )
@@ -408,6 +485,9 @@ if (URL_PRUEBAS !== undefined) {
       const segunda = await arrancar()
       const despues = await segunda.inject(conToken({ method: 'GET', url: `${PREFIJO}/hallazgos` }))
       expect(despues.json().hallazgos.map((h: { id: string }) => h.id)).toEqual([creado.json().id])
+      const inventario = await segunda.inject(conToken({ method: 'GET', url: `${PREFIJO}/recursos` }))
+      expect(inventario.json().fuente).toBe('estado')
+      expect(inventario.json().recursos.map((x: { nombre: string }) => x.nombre)).toEqual(['vm-01', 'mdc-dev'])
       await segunda.close()
     })
   })

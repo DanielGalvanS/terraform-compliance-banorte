@@ -50,9 +50,14 @@ export function complianceTone(state: ComplianceState): Tone {
 }
 
 export type Resource = {
+  /** Dirección en Terraform; única, así que identifica la fila. */
+  address: string
   name: string
+  /** Tipo de recurso de Terraform, por ejemplo `google_compute_instance`. */
+  type: string
   module: string
-  moduleVersion: string
+  /** Región, zona o ubicación; null si el tipo no la tiene. */
+  location: string | null
   environment: Environment
   state: ComplianceState
   /** Mandatory tags, with the absent ones flagged. */
@@ -73,6 +78,18 @@ export type InventorySummary = {
   footnote: string
   /** Draws the footnote as a warning. */
   alert?: boolean
+}
+
+/** De qué corrida del pipeline salió el inventario que se muestra. */
+export type InventoryPhoto = {
+  environment: Environment
+  /** `drift`, `apply` o `manual`. */
+  origin: string
+  commit: string
+  /** La corrida de GitHub Actions que leyó el estado. */
+  url: string
+  takenAt: string
+  total: number
 }
 
 /** La red del ambiente, tal como la declara el código de Terraform. */

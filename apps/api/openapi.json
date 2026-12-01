@@ -152,6 +152,7 @@
                           "registrarHallazgo",
                           "registrarDecision",
                           "registrarEjecucion",
+                          "registrarInventario",
                           "lanzarDrift",
                           "registrarCambioNube"
                         ]
@@ -247,6 +248,7 @@
                           "registrarHallazgo",
                           "registrarDecision",
                           "registrarEjecucion",
+                          "registrarInventario",
                           "lanzarDrift",
                           "registrarCambioNube"
                         ]
@@ -7665,13 +7667,288 @@
         }
       }
     },
+    "/inventario/{ambiente}": {
+      "put": {
+        "summary": "Reemplaza la foto del inventario de un ambiente",
+        "tags": [
+          "inventario"
+        ],
+        "description": "Solo el rol Pipeline, después de leer el estado de Terraform. La foto nueva sustituye a la anterior; repetir el envío deja el mismo inventario. Solo acepta metadatos (dirección, nombre, tipo, módulo, proveedor, ubicación y etiquetas): el esquema no tiene dónde poner atributos del estado.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "origen": {
+                    "type": "string",
+                    "enum": [
+                      "drift",
+                      "apply",
+                      "manual"
+                    ]
+                  },
+                  "commit": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  },
+                  "url": {
+                    "type": "string",
+                    "maxLength": 500,
+                    "format": "uri",
+                    "description": "La corrida de GitHub Actions que tomó la foto"
+                  },
+                  "tomadaEn": {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+                  },
+                  "recursos": {
+                    "maxItems": 2000,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "direccion": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 300,
+                          "description": "Dirección en Terraform, con su módulo"
+                        },
+                        "nombre": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "tipo": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "modulo": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100,
+                          "description": "Carpeta de infra/modules, o «raíz»"
+                        },
+                        "proveedor": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 100
+                        },
+                        "ubicacion": {
+                          "default": null,
+                          "description": "Región, zona o ubicación",
+                          "nullable": true,
+                          "type": "string",
+                          "maxLength": 100
+                        },
+                        "etiquetas": {
+                          "default": {},
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string",
+                            "maxLength": 63
+                          }
+                        }
+                      },
+                      "required": [
+                        "direccion",
+                        "nombre",
+                        "tipo",
+                        "modulo",
+                        "proveedor"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "origen",
+                  "commit",
+                  "url",
+                  "tomadaEn",
+                  "recursos"
+                ]
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "Dev",
+                "QA",
+                "Prod"
+              ]
+            },
+            "in": "path",
+            "name": "ambiente",
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ambiente": {
+                      "type": "string",
+                      "enum": [
+                        "Dev",
+                        "QA",
+                        "Prod"
+                      ]
+                    },
+                    "origen": {
+                      "type": "string",
+                      "enum": [
+                        "drift",
+                        "apply",
+                        "manual"
+                      ]
+                    },
+                    "commit": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    },
+                    "tomadaEn": {
+                      "type": "string"
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "Recursos en la foto"
+                    },
+                    "registradaEn": {
+                      "type": "string",
+                      "description": "Fecha ISO 8601 en que la API la recibió"
+                    },
+                    "registradaPor": {
+                      "type": "string",
+                      "description": "Identidad del token que la envió"
+                    }
+                  },
+                  "required": [
+                    "ambiente",
+                    "origen",
+                    "commit",
+                    "url",
+                    "tomadaEn",
+                    "total",
+                    "registradaEn",
+                    "registradaPor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "detalle": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "detalle": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "error"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "type": "string"
+                    },
+                    "detalle": {
+                      "type": "string"
+                    },
+                    "motivos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "campo": {
+                            "type": "string"
+                          },
+                          "mensaje": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "campo",
+                          "mensaje"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "error",
+                    "motivos"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/recursos": {
       "get": {
         "summary": "Inventario de recursos gestionados",
         "tags": [
           "inventario"
         ],
-        "description": "El estado de cada recurso se calcula a partir de sus etiquetas y de los hallazgos abiertos sobre él; no es un campo guardado que alguien deba mantener al día.",
+        "description": "Los recursos salen de la última foto del estado de Terraform que mandó el pipeline (`fotos` dice de qué corrida y de cuándo). El estado de cada recurso se calcula a partir de sus etiquetas y de los hallazgos abiertos sobre él; no es un campo guardado que alguien deba mantener al día.",
         "parameters": [
           {
             "schema": {
@@ -7727,9 +8004,15 @@
                             "type": "string"
                           },
                           "modulo": {
+                            "type": "string",
+                            "description": "Carpeta de infra/modules, o «raíz»"
+                          },
+                          "proveedor": {
                             "type": "string"
                           },
-                          "version": {
+                          "ubicacion": {
+                            "nullable": true,
+                            "description": "Región, zona o ubicación; null si el tipo no la tiene",
                             "type": "string"
                           },
                           "ambiente": {
@@ -7768,7 +8051,8 @@
                           "nombre",
                           "tipo",
                           "modulo",
-                          "version",
+                          "proveedor",
+                          "ubicacion",
                           "ambiente",
                           "etiquetas",
                           "etiquetasFaltantes",
@@ -7827,12 +8111,80 @@
                       "items": {
                         "type": "string"
                       }
+                    },
+                    "fuente": {
+                      "type": "string",
+                      "enum": [
+                        "estado",
+                        "sin_foto",
+                        "ejemplo"
+                      ]
+                    },
+                    "fotos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "ambiente": {
+                            "type": "string",
+                            "enum": [
+                              "Dev",
+                              "QA",
+                              "Prod"
+                            ]
+                          },
+                          "origen": {
+                            "type": "string",
+                            "enum": [
+                              "drift",
+                              "apply",
+                              "manual"
+                            ]
+                          },
+                          "commit": {
+                            "type": "string"
+                          },
+                          "url": {
+                            "type": "string"
+                          },
+                          "tomadaEn": {
+                            "type": "string"
+                          },
+                          "total": {
+                            "type": "integer",
+                            "minimum": -9007199254740991,
+                            "maximum": 9007199254740991,
+                            "description": "Recursos en la foto"
+                          },
+                          "registradaEn": {
+                            "type": "string",
+                            "description": "Fecha ISO 8601 en que la API la recibió"
+                          },
+                          "registradaPor": {
+                            "type": "string",
+                            "description": "Identidad del token que la envió"
+                          }
+                        },
+                        "required": [
+                          "ambiente",
+                          "origen",
+                          "commit",
+                          "url",
+                          "tomadaEn",
+                          "total",
+                          "registradaEn",
+                          "registradaPor"
+                        ],
+                        "additionalProperties": false
+                      }
                     }
                   },
                   "required": [
                     "recursos",
                     "resumen",
-                    "etiquetasObligatorias"
+                    "etiquetasObligatorias",
+                    "fuente",
+                    "fotos"
                   ],
                   "additionalProperties": false
                 }

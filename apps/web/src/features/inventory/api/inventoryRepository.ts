@@ -9,7 +9,28 @@ export type ResourceQuery = {
 }
 
 export const inventoryRepository = {
-  getModules: (): TerraformModule[] => MODULOS,
+  /**
+   * Los módulos aprobados, más cualquier otro origen que aparezca en las
+   * filas: los recursos que el ambiente declara fuera de un módulo llegan
+   * como «raíz», y esconderlos de la lista los dejaría sin forma de filtrarse.
+   */
+  getModules(rows: Resource[] = []): TerraformModule[] {
+    const conocidos = new Set(MODULOS.map((modulo) => modulo.name))
+    const otros = [...new Set(rows.map((row) => row.module))]
+      .filter((nombre) => !conocidos.has(nombre))
+      .sort()
+      .map(
+        (nombre): TerraformModule => ({
+          name: nombre,
+          description:
+            nombre === 'raíz'
+              ? 'Declarados en el ambiente, fuera de un módulo'
+              : 'No corresponde a una carpeta de infra/modules',
+          icon: 'inventory',
+        }),
+      )
+    return [...MODULOS, ...otros]
+  },
   getTopology: (): NetworkTopology => TOPOLOGIA_DEV,
   /** Recursos de ejemplo para el prototipo sin API. */
   getResources: (): Resource[] => resources,
@@ -65,7 +86,7 @@ export const inventoryRepository = {
     return rows.filter(
       (item) =>
         (module === ALL_MODULES || item.module === module) &&
-        item.name.toLowerCase().includes(needle),
+        (item.name.toLowerCase().includes(needle) || item.type.toLowerCase().includes(needle)),
     )
   },
 }
