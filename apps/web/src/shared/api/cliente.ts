@@ -35,6 +35,11 @@ export type DecisionAgenteApi = RespuestaDecisiones['decisiones'][number]
 
 export type ClasificacionAgenteApi = DecisionAgenteApi['clasificaciones'][number]
 
+export type RespuestaEjecuciones =
+  paths['/ejecuciones']['get']['responses'][200]['content']['application/json']
+
+export type EjecucionApi = RespuestaEjecuciones['ejecuciones'][number]
+
 export type RespuestaRecursos =
   paths['/recursos']['get']['responses'][200]['content']['application/json']
 
@@ -223,6 +228,9 @@ export const clienteApi = {
   decidirExcepcion: (id: string, decision: 'aprobar' | 'rechazar', comentario: string) =>
     enviar<ExcepcionApi>(`/excepciones/${encodeURIComponent(id)}/${decision}`, { comentario }),
   listarRecursos: (señal?: AbortSignal) => pedir<RespuestaRecursos>('/recursos', señal),
+  /** Corridas del pipeline, de la más reciente a la más antigua. */
+  listarEjecuciones: (señal?: AbortSignal) =>
+    pedir<RespuestaEjecuciones>('/ejecuciones', señal),
   /** Decisiones del agente, de la más reciente a la más antigua. */
   listarDecisiones: (señal?: AbortSignal) => pedir<RespuestaDecisiones>('/decisiones', señal),
   listarEvidencia: (señal?: AbortSignal) =>

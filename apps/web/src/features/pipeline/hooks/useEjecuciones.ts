@@ -1,31 +1,29 @@
 import { useEffect, useState } from 'react'
-import { clienteApi, hayApi, type RespuestaResumen } from '@/shared/api'
+import { clienteApi, hayApi } from '@/shared/api'
 import { useAutoActualizar } from '@/shared/hooks'
-import type { Fuente } from '@/shared/ui'
+import type { Ejecucion } from '../model'
 
-export type EstadoResumen =
+export type EstadoEjecuciones =
+  | { estado: 'sin_api' }
   | { estado: 'cargando' }
-  | { estado: 'listo'; resumen: RespuestaResumen; fuente: Extract<Fuente, 'api'> }
-  | { estado: 'sinApi' }
+  | { estado: 'listo'; ejecuciones: Ejecucion[] }
   | { estado: 'error'; mensaje: string }
 
-/**
- * Carga las cifras de portada.
- *
- * A diferencia de los hallazgos, aquí un fallo no vacía la pantalla: el
- * tablero tiene otras tarjetas que no dependen de la API. Se devuelve el
- * estado y cada tarjeta decide, para que una API caída no esconda lo que sí
- * se puede mostrar.
- */
-export type CargaResumen = {
-  carga: EstadoResumen
+export type CargaEjecuciones = {
+  carga: EstadoEjecuciones
   actualizar: () => void
   actualizando: boolean
 }
 
-export function useResumen(): CargaResumen {
-  const [estado, setEstado] = useState<EstadoResumen>(() =>
-    hayApi ? { estado: 'cargando' } : { estado: 'sinApi' },
+/**
+ * Corridas del pipeline que GitHub Actions registró en la API.
+ *
+ * No hay datos de ejemplo: una corrida inventada se confundiría con un cambio
+ * que sí pasó por la compuerta. Sin API configurada la pantalla lo dice.
+ */
+export function useEjecuciones(): CargaEjecuciones {
+  const [estado, setEstado] = useState<EstadoEjecuciones>(() =>
+    hayApi ? { estado: 'cargando' } : { estado: 'sin_api' },
   )
   const [actualizando, setActualizando] = useState(false)
   const { ronda, actualizar } = useAutoActualizar(hayApi)
@@ -36,11 +34,11 @@ export function useResumen(): CargaResumen {
     const control = new AbortController()
     setActualizando(true)
     clienteApi
-      .resumen(control.signal)
-      .then((resumen) => setEstado({ estado: 'listo', resumen, fuente: 'api' }))
+      .listarEjecuciones(control.signal)
+      .then((respuesta) => setEstado({ estado: 'listo', ejecuciones: respuesta.ejecuciones }))
       .catch((causa: unknown) => {
         if (control.signal.aborted) return
-        // Con cifras ya en pantalla, un tropiezo al actualizar no las borra.
+        // Con corridas ya en pantalla, un tropiezo al actualizar no las borra.
         setEstado((anterior) =>
           anterior.estado === 'listo'
             ? anterior

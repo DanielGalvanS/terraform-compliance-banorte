@@ -1,9 +1,11 @@
+import { NOMBRE_AMBIENTE } from '@/shared/model'
 import { useNavigation } from '@/shared/navigation'
 import { Icon } from '@/shared/ui'
 import { findRoute } from '../routes'
 import { UserMenu } from './UserMenu'
 
-const ORGANIZATION = 'Banco Nacional'
+/** El único ambiente desplegado; la miga dice dónde está parado quien mira. */
+const ORGANIZATION = NOMBRE_AMBIENTE
 
 export function Topbar() {
   const { current } = useNavigation()

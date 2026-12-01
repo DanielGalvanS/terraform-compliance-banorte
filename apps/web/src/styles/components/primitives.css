@@ -26,3 +26,4 @@ h3 { font-size: 12px; margin-bottom: 10px; }
 .badge.high { background: var(--orange-100); color: var(--orange-600); }
 .badge.warning { background: var(--yellow-100); color: var(--yellow-700); }
 .badge.info { background: var(--blue-100); color: var(--blue-600); }
+.link-button { border: 0; color: var(--blue-600); background: none; display: flex; gap: 4px; font-size: 10px; align-items: center; }

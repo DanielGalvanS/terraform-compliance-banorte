@@ -1,45 +1,48 @@
-import type { Environment, Tone } from '@/shared/model'
+import type { EjecucionApi } from '@/shared/api'
+import type { Tone } from '@/shared/model'
 
-export type StepStatus = 'ok' | 'warning' | 'blocked' | 'pending'
+/** Una corrida del pipeline tal como la guarda la API. */
+export type Ejecucion = EjecucionApi
 
-export type PipelineStep = {
-  name: string
-  status: StepStatus
-  /** Human duration, or an em dash while the step has not run. */
-  duration: string
-  /** Log excerpt shown when the row is expanded. */
-  log: string
+export const TIPOS: Record<Ejecucion['tipo'], string> = {
+  plan: 'Plan y veredicto',
+  apply: 'Aplicar cambios',
+  despliegue: 'Desplegar aplicaciones',
+  drift: 'Drift',
 }
 
-export type PipelineRun = {
-  id: string
-  startedLabel: string
-  stateLabel: string
-  stateTone: Tone
-  steps: PipelineStep[]
+/**
+ * Cómo se lee cada resultado. El `Record` es deliberado: si la API añade un
+ * resultado, esto deja de compilar y alguien decide su texto y su color.
+ */
+export const RESULTADOS: Record<Ejecucion['resultado'], { texto: string; tono: Tone }> = {
+  conforme: { texto: 'Conforme', tono: 'success' },
+  bloqueado: { texto: 'Bloqueado', tono: 'critical' },
+  error: { texto: 'Error del evaluador', tono: 'warning' },
+  aplicado: { texto: 'Aplicado', tono: 'success' },
+  desplegado: { texto: 'Desplegado', tono: 'success' },
+  fallido: { texto: 'Fallido', tono: 'critical' },
+  rechazado: { texto: 'Rechazado', tono: 'warning' },
+  cancelado: { texto: 'Cancelado', tono: 'neutral' },
+  sin_drift: { texto: 'Sin drift', tono: 'success' },
+  drift: { texto: 'Drift', tono: 'critical' },
 }
 
-/** Deterministic policy decision that gates the deployment. */
-export type Verdict = {
-  title: string
-  summary: string
-  violatedControls: string[]
-  recommendation: string
-  confidencePercent: number
-  engine: string
+const FORMATO_FECHA = new Intl.DateTimeFormat('es-MX', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  hour: '2-digit',
+  minute: '2-digit',
+})
+
+export function fechaLegible(iso: string): string {
+  const valor = new Date(iso)
+  return Number.isNaN(valor.getTime()) ? iso : FORMATO_FECHA.format(valor)
 }
 
-export type PullRequest = {
-  id: number
-  title: string
-  description: string
-  environment: Environment
-  stateLabel: string
-  tone: Tone
-  author: string
-  age: string
-  commit: string
-  run: PipelineRun
-  /** Present only while a policy blocks the change. */
-  verdict?: Verdict
+/** «Plan y veredicto · PR #35», o solo el tipo si la corrida no viene de un PR. */
+export function tituloDe(ejecucion: Ejecucion): string {
+  const tipo = TIPOS[ejecucion.tipo]
+  return ejecucion.pullRequest === null ? tipo : `${tipo} · PR #${ejecucion.pullRequest}`
 }

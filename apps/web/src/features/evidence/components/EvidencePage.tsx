@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { exceptionsRepository } from '@/features/exceptions'
+import { useExcepcionesApi } from '@/features/exceptions'
 import { ErrorApi } from '@/shared/api'
 import { useDisclosure, useToast } from '@/shared/hooks'
 import { Button, Card, PageTitle, Toast } from '@/shared/ui'
@@ -8,8 +8,8 @@ import { descargarArchivo, generarReporte, type FiltroReporte } from '../api/rep
 import { useEvidenciaApi } from '../hooks/useEvidenciaApi'
 import { ActiveExceptionsCard } from './ActiveExceptionsCard'
 import { AuditExportModal } from './AuditExportModal'
-import { CoverageCard } from './CoverageCard'
 import { EvidenceLogCard } from './EvidenceLogCard'
+import { LogSummaryCard } from './LogSummaryCard'
 import { ReportBuilder } from './ReportBuilder'
 
 export function EvidencePage() {
@@ -41,9 +41,9 @@ export function EvidencePage() {
       setGenerando(false)
     }
   }
-  const activeExceptions = exceptionsRepository
-    .list()
-    .filter((exception) => exception.state === 'Activa')
+  // El mismo registro que la pantalla de excepciones: la API cuando la hay.
+  // Aquí no se da de alta nada, así que el solicitante no importa.
+  const { estado: excepciones } = useExcepcionesApi('')
 
   return (
     <>
@@ -78,9 +78,25 @@ export function EvidencePage() {
             fuente={evidencia.fuente}
           />
         )}
-        <CoverageCard coverage={evidenceRepository.getCoverage()} />
+        {evidencia.estado === 'listo' && (
+          <LogSummaryCard
+            entries={evidencia.entradas}
+            integra={evidencia.integra}
+            fuente={evidencia.fuente}
+          />
+        )}
       </div>
-      <ActiveExceptionsCard exceptions={activeExceptions} />
+      {excepciones.estado === 'listo' && (
+        <ActiveExceptionsCard
+          exceptions={excepciones.items.filter((exception) => exception.state === 'Activa')}
+          fuente={excepciones.fuente}
+        />
+      )}
+      {excepciones.estado === 'error' && (
+        <Card>
+          <strong>No se pudieron consultar las excepciones: {excepciones.mensaje}</strong>
+        </Card>
+      )}
       {exportDialog.isOpen && (
         <AuditExportModal
           formats={evidenceRepository.getExportFormats()}

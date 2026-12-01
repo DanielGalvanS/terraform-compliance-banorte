@@ -61,7 +61,7 @@ export function InventoryPage() {
     <>
       {titulo}
       <div className="inventory-summary">
-        {carga.resumen.map((summary) => (
+        {inventoryRepository.getSummaries(carga.recursos).map((summary) => (
           <StatCard
             key={summary.label}
             label={summary.label}
@@ -75,6 +75,7 @@ export function InventoryPage() {
         <NetworkTopologyCard topology={inventoryRepository.getTopology()} />
         <ModuleFilterCard
           modules={inventoryRepository.getModules()}
+          counts={inventoryRepository.countByModule(carga.recursos)}
           selected={module}
           onSelect={setModule}
         />
@@ -87,7 +88,11 @@ export function InventoryPage() {
         header={
           <CardHeader
             title="Recursos"
-            subtitle={`${visible.length} de ${carga.recursos.length} recursos`}
+            subtitle={
+              carga.fuente === 'ejemplo'
+                ? `${visible.length} de ${carga.recursos.length} recursos de ejemplo: todavía no se leen del estado de Terraform`
+                : `${visible.length} de ${carga.recursos.length} recursos`
+            }
             aside={
               <SearchInput
                 label="Buscar recursos"
