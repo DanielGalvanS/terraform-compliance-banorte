@@ -1,8 +1,11 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { configDePrueba, conToken } from './auth.ts'
+import { configDePrueba, conToken, tokenDe, USUARIOS } from './auth.ts'
 import { construirApp, PREFIJO } from '../src/app.ts'
 import { coincideRecurso, estadoDeRecurso, etiquetasFaltantes } from '../src/model/recursos.ts'
 import { excepcionesEnMemoria } from '../src/repositorios/excepcionesRepositorio.ts'
+import { repositorioEnMemoria, type HallazgosRepositorio } from '../src/repositorios/hallazgosRepositorio.ts'
+import { inventarioEnMemoria } from '../src/repositorios/inventarioRepositorio.ts'
+import type { NuevaFotoInventario } from '../src/model/inventario.ts'
 
 const OBLIGATORIAS = ['duenio', 'ambiente', 'clasificacion_datos', 'centro_costos', 'marco_aplicable']
 const completas = Object.fromEntries(OBLIGATORIAS.map((c) => [c, 'x']))
@@ -182,5 +185,217 @@ describe('ruta de recursos', () => {
     const esperada =
       Math.round((resumen.conEtiquetasCompletas / resumen.etiquetables) * 1000) / 10
     expect(resumen.coberturaEtiquetas).toBe(esperada)
+  })
+})
+
+describe('foto del inventario', () => {
+  const foto = (cambios: Partial<NuevaFotoInventario> = {}): NuevaFotoInventario => ({
+    origen: 'drift',
+    commit: 'abc1234',
+    url: 'https://github.com/org/repo/actions/runs/123',
+    tomadaEn: '2026-11-30T10:00:00+00:00',
+    recursos: [
+      {
+        direccion: 'module.compute.google_compute_instance.estas["vm-mdc-dev-01"]',
+        nombre: 'vm-mdc-dev-01',
+        tipo: 'google_compute_instance',
+        modulo: 'compute',
+        proveedor: 'google',
+        ubicacion: 'us-central1-a',
+        etiquetas: completas,
+      },
+      {
+        direccion: 'module.logging.google_storage_bucket.evidencia',
+        nombre: 'mdc-dev-evidencia',
+        tipo: 'google_storage_bucket',
+        modulo: 'logging',
+        proveedor: 'google',
+        ubicacion: 'US-CENTRAL1',
+        etiquetas: { duenio: 'plataforma' },
+      },
+      {
+        direccion: 'module.firewall.google_compute_firewall.ssh_iap',
+        nombre: 'mdc-dev-permitir-ssh-iap',
+        tipo: 'google_compute_firewall',
+        modulo: 'firewall',
+        proveedor: 'google',
+        ubicacion: null,
+        etiquetas: {},
+      },
+    ],
+    ...cambios,
+  })
+
+  const nueva = async (hallazgos?: HallazgosRepositorio) => {
+    const app = await construirApp({
+      config: configDePrueba(),
+      inventario: inventarioEnMemoria(),
+      excepciones: excepcionesEnMemoria([]),
+      ...(hallazgos === undefined ? {} : { hallazgos }),
+    })
+    await app.ready()
+    return app
+  }
+  const mandar = async (
+    app: Awaited<ReturnType<typeof construirApp>>,
+    cuerpo: unknown,
+    identidad: (typeof USUARIOS)[keyof typeof USUARIOS] = USUARIOS.pipeline,
+    ambiente = 'Dev',
+  ) =>
+    app.inject(
+      conToken(
+        { method: 'PUT', url: `${PREFIJO}/inventario/${ambiente}`, payload: cuerpo as object },
+        await tokenDe(identidad),
+      ),
+    )
+  const leer = async (app: Awaited<ReturnType<typeof construirApp>>, query = '') =>
+    (await app.inject(conToken({ method: 'GET', url: `${PREFIJO}/recursos${query}` }))).json()
+
+  it('sin foto y sin base, sirve los recursos de ejemplo y lo dice', async () => {
+    const app = await nueva()
+    const cuerpo = await leer(app)
+    expect(cuerpo.fuente).toBe('ejemplo')
+    expect(cuerpo.fotos).toEqual([])
+    expect(cuerpo.recursos.length).toBeGreaterThan(0)
+    await app.close()
+  })
+
+  it('con foto, sirve solo lo que trae la foto y dice de qué corrida salió', async () => {
+    const app = await nueva()
+    const respuesta = await mandar(app, foto())
+    expect(respuesta.statusCode).toBe(200)
+    expect(respuesta.json()).toMatchObject({
+      ambiente: 'Dev',
+      origen: 'drift',
+      commit: 'abc1234',
+      total: 3,
+      registradaPor: 'Pipeline',
+    })
+
+    const cuerpo = await leer(app)
+    expect(cuerpo.fuente).toBe('estado')
+    expect(cuerpo.fotos).toHaveLength(1)
+    expect(cuerpo.fotos[0]).toMatchObject({ url: 'https://github.com/org/repo/actions/runs/123', total: 3 })
+    expect(cuerpo.recursos.map((r: { nombre: string }) => r.nombre)).toEqual([
+      'vm-mdc-dev-01',
+      'mdc-dev-evidencia',
+      'mdc-dev-permitir-ssh-iap',
+    ])
+    for (const recurso of cuerpo.recursos) expect(recurso.ambiente).toBe('Dev')
+    await app.close()
+  })
+
+  it('deriva etiquetas faltantes y cobertura de la foto, con el catálogo', async () => {
+    const app = await nueva()
+    await mandar(app, foto())
+    const { recursos, resumen } = await leer(app)
+    const porNombre = Object.fromEntries(recursos.map((r: { nombre: string }) => [r.nombre, r]))
+    expect(porNombre['vm-mdc-dev-01'].estado).toBe('Conforme')
+    expect(porNombre['mdc-dev-evidencia'].estado).toBe('Sin etiqueta')
+    expect(porNombre['mdc-dev-evidencia'].etiquetasFaltantes).toContain('centro_costos')
+    // Un firewall no admite etiquetas: no se le exigen.
+    expect(porNombre['mdc-dev-permitir-ssh-iap'].etiquetasFaltantes).toEqual([])
+    expect(resumen).toMatchObject({ total: 3, modulos: 3, etiquetables: 2, conEtiquetasCompletas: 1 })
+    expect(resumen.coberturaEtiquetas).toBe(50)
+    await app.close()
+  })
+
+  it('un hallazgo abierto de la compuerta marca no conforme al recurso de esa dirección', async () => {
+    const hallazgos = repositorioEnMemoria()
+    await hallazgos.crear({
+      control: 'CO-NET-01',
+      titulo: 'Administración remota expuesta a internet',
+      recurso: 'module.firewall.google_compute_firewall.ssh_iap',
+      severidad: 'Crítica',
+      ambiente: 'Dev',
+      origen: 'Plan',
+      mensaje: 'CO-NET-01: expone el puerto 22',
+    })
+    const app = await nueva(hallazgos)
+    await mandar(app, foto())
+    const { recursos, resumen } = await leer(app)
+    const firewall = recursos.find((r: { nombre: string }) => r.nombre === 'mdc-dev-permitir-ssh-iap')
+    expect(firewall.estado).toBe('No conforme')
+    expect(resumen.noConformes).toBe(1)
+    await app.close()
+  })
+
+  // Los cambios a mano llegan por el registro de auditoría con la ruta del
+  // recurso en GCP, no con su dirección de Terraform.
+  it('un cambio hecho a mano se cruza por el nombre del recurso en GCP', async () => {
+    const hallazgos = repositorioEnMemoria()
+    await hallazgos.crear({
+      control: null,
+      titulo: 'Cambio fuera de Terraform: setLabels',
+      recurso: 'zones/us-central1-a/instances/vm-mdc-dev-01',
+      severidad: 'Media',
+      ambiente: 'Dev',
+      origen: 'Evento',
+      mensaje: 'Alguien cambió las etiquetas a mano',
+    })
+    const app = await nueva(hallazgos)
+    await mandar(app, foto())
+    const { recursos } = await leer(app)
+    const vm = recursos.find((r: { nombre: string }) => r.nombre === 'vm-mdc-dev-01')
+    expect(vm.estado).toBe('No conforme')
+    await app.close()
+  })
+
+  it('mandar otra foto reemplaza el inventario del ambiente', async () => {
+    const app = await nueva()
+    await mandar(app, foto())
+    await mandar(app, foto({ commit: 'def5678', origen: 'apply', recursos: foto().recursos.slice(0, 1) }))
+    const cuerpo = await leer(app)
+    expect(cuerpo.recursos).toHaveLength(1)
+    expect(cuerpo.fotos).toHaveLength(1)
+    expect(cuerpo.fotos[0]).toMatchObject({ commit: 'def5678', origen: 'apply', total: 1 })
+    await app.close()
+  })
+
+  it('cada ambiente tiene su foto y se puede filtrar', async () => {
+    const app = await nueva()
+    await mandar(app, foto())
+    await mandar(app, foto({ recursos: foto().recursos.slice(0, 1) }), USUARIOS.pipeline, 'QA')
+    const todo = await leer(app)
+    expect(todo.fotos.map((f: { ambiente: string }) => f.ambiente)).toEqual(['Dev', 'QA'])
+    expect(todo.recursos).toHaveLength(4)
+    const soloQa = await leer(app, '?ambiente=QA')
+    expect(soloQa.recursos.map((r: { ambiente: string }) => r.ambiente)).toEqual(['QA'])
+    await app.close()
+  })
+
+  it('solo el Pipeline puede mandar la foto', async () => {
+    const app = await nueva()
+    for (const identidad of [USUARIOS.lead, USUARIOS.auditor, USUARIOS.agente, USUARIOS.desarrollador]) {
+      expect((await mandar(app, foto(), identidad)).statusCode).toBe(403)
+    }
+    const sinToken = await app.inject({ method: 'PUT', url: `${PREFIJO}/inventario/Dev`, payload: foto() })
+    expect(sinToken.statusCode).toBe(401)
+    expect((await leer(app)).fuente).toBe('ejemplo')
+    await app.close()
+  })
+
+  it('rechaza una foto mal formada o con direcciones repetidas', async () => {
+    const app = await nueva()
+    const base = foto()
+    expect((await mandar(app, { ...base, origen: 'inventado' })).statusCode).toBe(400)
+    expect((await mandar(app, base, USUARIOS.pipeline, 'Marte')).statusCode).toBe(400)
+    const repetida = await mandar(app, { ...base, recursos: [base.recursos[0], base.recursos[0]] })
+    expect(repetida.statusCode).toBe(422)
+    expect(repetida.json().motivos[0].campo).toBe('recursos.1')
+    await app.close()
+  })
+
+  // El esquema es la última barrera: aunque el script se equivocara, un
+  // atributo del estado no tiene dónde entrar.
+  it('descarta cualquier campo que no sea metadato de inventario', async () => {
+    const app = await nueva()
+    const conExtra = foto()
+    Object.assign(conExtra.recursos[0]!, { private_key: 'no-deberia-guardarse', ip_address: '10.0.0.5' })
+    expect((await mandar(app, conExtra)).statusCode).toBe(200)
+    const texto = JSON.stringify(await leer(app))
+    expect(texto).not.toContain('no-deberia-guardarse')
+    expect(texto).not.toContain('10.0.0.5')
+    await app.close()
   })
 })

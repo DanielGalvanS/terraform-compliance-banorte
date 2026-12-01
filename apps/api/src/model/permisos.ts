@@ -29,7 +29,14 @@ export const PERMISOS: Record<Rol, readonly Accion[]> = {
   Desarrollador: ['leer', 'solicitarExcepcion', 'cambiarEstadoHallazgo'],
   Auditor: ['leer'],
   Agente: ['leer', 'registrarDecision'],
-  Pipeline: ['leer', 'registrarHallazgo', 'registrarEjecucion', 'lanzarDrift', 'registrarCambioNube'],
+  Pipeline: [
+    'leer',
+    'registrarHallazgo',
+    'registrarEjecucion',
+    'registrarInventario',
+    'lanzarDrift',
+    'registrarCambioNube',
+  ],
 }
 
 export function puede(rol: Rol, accion: Accion): boolean {

@@ -92,7 +92,7 @@ export interface paths {
                                 rol: "Compliance Lead" | "Aprobador" | "Desarrollador" | "Auditor" | "Agente" | "Pipeline";
                                 iniciales: string;
                             };
-                            permisos: ("leer" | "solicitarExcepcion" | "decidirExcepcion" | "revocarExcepcion" | "cambiarEstadoHallazgo" | "registrarHallazgo" | "registrarDecision" | "registrarEjecucion" | "lanzarDrift" | "registrarCambioNube")[];
+                            permisos: ("leer" | "solicitarExcepcion" | "decidirExcepcion" | "revocarExcepcion" | "cambiarEstadoHallazgo" | "registrarHallazgo" | "registrarDecision" | "registrarEjecucion" | "registrarInventario" | "lanzarDrift" | "registrarCambioNube")[];
                         };
                     };
                 };
@@ -146,7 +146,7 @@ export interface paths {
                                 /** @enum {string} */
                                 rol: "Compliance Lead" | "Aprobador" | "Desarrollador" | "Auditor" | "Agente" | "Pipeline";
                             };
-                            permisos: ("leer" | "solicitarExcepcion" | "decidirExcepcion" | "revocarExcepcion" | "cambiarEstadoHallazgo" | "registrarHallazgo" | "registrarDecision" | "registrarEjecucion" | "lanzarDrift" | "registrarCambioNube")[];
+                            permisos: ("leer" | "solicitarExcepcion" | "decidirExcepcion" | "revocarExcepcion" | "cambiarEstadoHallazgo" | "registrarHallazgo" | "registrarDecision" | "registrarEjecucion" | "registrarInventario" | "lanzarDrift" | "registrarCambioNube")[];
                         };
                     };
                 };
@@ -3332,6 +3332,134 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/inventario/{ambiente}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reemplaza la foto del inventario de un ambiente
+         * @description Solo el rol Pipeline, después de leer el estado de Terraform. La foto nueva sustituye a la anterior; repetir el envío deja el mismo inventario. Solo acepta metadatos (dirección, nombre, tipo, módulo, proveedor, ubicación y etiquetas): el esquema no tiene dónde poner atributos del estado.
+         */
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    ambiente: "Dev" | "QA" | "Prod";
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": {
+                        /** @enum {string} */
+                        origen: "drift" | "apply" | "manual";
+                        commit: string;
+                        /**
+                         * Format: uri
+                         * @description La corrida de GitHub Actions que tomó la foto
+                         */
+                        url: string;
+                        /** Format: date-time */
+                        tomadaEn: string;
+                        recursos: {
+                            /** @description Dirección en Terraform, con su módulo */
+                            direccion: string;
+                            nombre: string;
+                            tipo: string;
+                            /** @description Carpeta de infra/modules, o «raíz» */
+                            modulo: string;
+                            proveedor: string;
+                            /**
+                             * @description Región, zona o ubicación
+                             * @default null
+                             */
+                            ubicacion?: string | null;
+                            /** @default {} */
+                            etiquetas?: {
+                                [key: string]: string;
+                            };
+                        }[];
+                    };
+                };
+            };
+            responses: {
+                /** @description Default Response */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            /** @enum {string} */
+                            ambiente: "Dev" | "QA" | "Prod";
+                            /** @enum {string} */
+                            origen: "drift" | "apply" | "manual";
+                            commit: string;
+                            url: string;
+                            tomadaEn: string;
+                            /** @description Recursos en la foto */
+                            total: number;
+                            /** @description Fecha ISO 8601 en que la API la recibió */
+                            registradaEn: string;
+                            /** @description Identidad del token que la envió */
+                            registradaPor: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                        };
+                    };
+                };
+                /** @description Default Response */
+                422: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            error: string;
+                            detalle?: string;
+                            motivos: {
+                                campo: string;
+                                mensaje: string;
+                            }[];
+                        };
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/recursos": {
         parameters: {
             query?: never;
@@ -3341,7 +3469,7 @@ export interface paths {
         };
         /**
          * Inventario de recursos gestionados
-         * @description El estado de cada recurso se calcula a partir de sus etiquetas y de los hallazgos abiertos sobre él; no es un campo guardado que alguien deba mantener al día.
+         * @description Los recursos salen de la última foto del estado de Terraform que mandó el pipeline (`fotos` dice de qué corrida y de cuándo). El estado de cada recurso se calcula a partir de sus etiquetas y de los hallazgos abiertos sobre él; no es un campo guardado que alguien deba mantener al día.
          */
         get: {
             parameters: {
@@ -3368,8 +3496,11 @@ export interface paths {
                                 direccion: string;
                                 nombre: string;
                                 tipo: string;
+                                /** @description Carpeta de infra/modules, o «raíz» */
                                 modulo: string;
-                                version: string;
+                                proveedor: string;
+                                /** @description Región, zona o ubicación; null si el tipo no la tiene */
+                                ubicacion: string | null;
                                 /** @enum {string} */
                                 ambiente: "Dev" | "QA" | "Prod";
                                 etiquetas: {
@@ -3390,6 +3521,23 @@ export interface paths {
                                 noConformes: number;
                             };
                             etiquetasObligatorias: string[];
+                            /** @enum {string} */
+                            fuente: "estado" | "sin_foto" | "ejemplo";
+                            fotos: {
+                                /** @enum {string} */
+                                ambiente: "Dev" | "QA" | "Prod";
+                                /** @enum {string} */
+                                origen: "drift" | "apply" | "manual";
+                                commit: string;
+                                url: string;
+                                tomadaEn: string;
+                                /** @description Recursos en la foto */
+                                total: number;
+                                /** @description Fecha ISO 8601 en que la API la recibió */
+                                registradaEn: string;
+                                /** @description Identidad del token que la envió */
+                                registradaPor: string;
+                            }[];
                         };
                     };
                 };

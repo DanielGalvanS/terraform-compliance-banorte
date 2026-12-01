@@ -39,3 +39,8 @@
 .module-list button:focus-visible { outline: 2px solid var(--data-blue-500); outline-offset: -2px; }
 .module-icon { width: 25px; height: 25px; display: grid; place-items: center; background: var(--slate-100); border-radius: 5px; }
 .module-list button.active .module-icon { background: white; }
+.resource-name { display: flex; flex-direction: column; gap: 3px; }
+.resource-name small { color: var(--slate-500); font-size: 8px; font-family: "JetBrains Mono", monospace; }
+.inventory-vacio { padding: 22px; }
+.inventory-vacio p { color: var(--slate-600); font-size: 11px; line-height: 1.6; margin-bottom: 0; }
+.table-card .card-head .button { min-height: 29px; text-decoration: none; margin-right: 8px; }

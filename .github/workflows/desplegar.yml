@@ -233,3 +233,54 @@ jobs:
             echo "- Frontend: ${url_web}"
             echo "- API: ${URL_API}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # HISTORIAL
+  # Deja en la API cómo terminó el despliegue y quién lo aprobó según GitHub.
+  # Job aparte y con ci-plan: no corre dentro del environment (no vuelve a
+  # pedir aprobación) y no puede estorbar al despliegue. Si falla, queda un
+  # aviso y la corrida no se pone en rojo por eso.
+  registrar:
+    name: Registrar la corrida
+    runs-on: ubuntu-24.04
+    needs: [urls, construir, desplegar]
+    if: always() && needs.urls.outputs.api != ''
+    continue-on-error: true
+    permissions:
+      contents: read
+      id-token: write
+      # Para leer quién aprobó o rechazó en el environment.
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Token para la API (ci-plan, rol Pipeline)
+        id: token_api
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT_PLAN }}
+          token_format: id_token
+          id_token_audience: compliance-ops-api
+          id_token_include_email: true
+
+      - name: Registrar la corrida en la API
+        env:
+          API_TOKEN: ${{ steps.token_api.outputs.id_token }}
+          API: ${{ needs.urls.outputs.api }}
+          GH_TOKEN: ${{ github.token }}
+          DESPLEGAR: ${{ needs.desplegar.result }}
+        run: |
+          set -uo pipefail
+          case "${DESPLEGAR}" in
+            success) resultado=desplegado ;;
+            cancelled) resultado=cancelado ;;
+            *) resultado=fallido ;;
+          esac
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/approvals" \
+            > "${RUNNER_TEMP}/aprobaciones.json" 2>/dev/null || echo '[]' > "${RUNNER_TEMP}/aprobaciones.json"
+          python3 scripts/hallazgos/registrar_corrida.py --tipo despliegue --resultado "${resultado}" \
+            --aprobaciones "${RUNNER_TEMP}/aprobaciones.json" \
+            --api "${API}" --ambiente "${AMBIENTE^}" || {
+              echo "::warning title=Historial::El despliegue no quedó registrado en la API."
+              exit 1
+            }

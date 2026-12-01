@@ -11,14 +11,15 @@ import {
   uuid,
 } from 'drizzle-orm/pg-core'
 import type { DecisionAgente } from '../model/esquemas.ts'
+import type { RecursoInventario } from '../model/inventario.ts'
 
 /**
  * Esquema de la base de cumplimiento, tal como lo crea
  * `migraciones/*.sql`. Los dos tienen que coincidir: las pruebas de
  * los repositorios corren contra una base migrada y fallan si no.
  *
- * Solo lo que la API guarda: hallazgos, excepciones, decisiones del agente y
- * corridas del pipeline.
+ * Solo lo que la API guarda: hallazgos, excepciones, decisiones del agente,
+ * corridas del pipeline y la foto del inventario de cada ambiente.
  * El catálogo vive en infra/policies/mappings.yaml (el mismo archivo de la
  * compuerta) y la evidencia en el bucket con retención, que impide alterarla.
  * La base es el índice consultable, no el registro inmutable.
@@ -155,6 +156,20 @@ export const ejecuciones = pgTable('ejecuciones', {
   recursos: text('recursos').array().notNull().default([]),
   url: text('url').notNull(),
   fecha: text('fecha').notNull(),
+  registradaEn: marcaDeTiempo('registrada_en').notNull().defaultNow(),
+  registradaPor: text('registrada_por').notNull(),
+})
+
+export const origenInventario = pgEnum('origen_inventario', ['drift', 'apply', 'manual'])
+
+/** Foto del inventario por ambiente (migraciones/0003_inventario.sql). */
+export const inventarios = pgTable('inventarios', {
+  ambiente: ambiente('ambiente').primaryKey(),
+  origen: origenInventario('origen').notNull(),
+  commit: text('commit').notNull(),
+  url: text('url').notNull(),
+  tomadaEn: text('tomada_en').notNull(),
+  recursos: jsonb('recursos').$type<RecursoInventario[]>().notNull().default([]),
   registradaEn: marcaDeTiempo('registrada_en').notNull().defaultNow(),
   registradaPor: text('registrada_por').notNull(),
 })

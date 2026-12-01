@@ -4,9 +4,18 @@ import { complianceTone, type Resource } from '../model'
 
 /** Column definitions for the managed-resource table. */
 export const resourceColumns: Column<Resource>[] = [
-  { id: 'name', header: 'Recurso', render: (row) => <code>{row.name}</code> },
-  { id: 'module', header: 'Módulo', render: (row) => row.module },
-  { id: 'version', header: 'Versión', render: (row) => <code>{row.moduleVersion}</code> },
+  {
+    id: 'name',
+    header: 'Recurso',
+    render: (row) => (
+      <span className="resource-name" title={row.address}>
+        <code>{row.name}</code>
+        <small>{row.type}</small>
+      </span>
+    ),
+  },
+  { id: 'module', header: 'Módulo', render: (row) => <code>{row.module}</code> },
+  { id: 'location', header: 'Ubicación', render: (row) => row.location ?? '—' },
   {
     id: 'environment',
     header: 'Ambiente',

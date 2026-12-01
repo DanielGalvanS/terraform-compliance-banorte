@@ -32,6 +32,10 @@ describe('permisos por rol', () => {
     expect(Rol.options.filter((r) => puede(r, 'registrarDecision'))).toEqual(['Agente'])
   })
 
+  it('solo el Pipeline manda la foto del inventario', () => {
+    expect(Rol.options.filter((r) => puede(r, 'registrarInventario'))).toEqual(['Pipeline'])
+  })
+
   it('el Pipeline registra hallazgos, pero no los cambia de estado', () => {
     expect(puede('Pipeline', 'registrarHallazgo')).toBe(true)
     expect(puede('Pipeline', 'cambiarEstadoHallazgo')).toBe(false)
