@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { clienteApi, hayApi } from '@/shared/api'
+import { useAutoActualizar } from '@/shared/hooks'
 import type { Fuente } from '@/shared/ui'
 import { findingsRepository } from '../api/findingsRepository'
 import { desdeApi } from '../api/mapeo'
@@ -18,17 +19,28 @@ export type EstadoHallazgos =
  * falla, se muestra el error: caer en silencio a los datos de ejemplo haría
  * parecer que la API funciona cuando no responde.
  */
-export function useFindings(): EstadoHallazgos {
+export type CargaHallazgos = {
+  carga: EstadoHallazgos
+  /** Vuelve a pedir los hallazgos ya, sin esperar al reloj. */
+  actualizar: () => void
+  /** Hay una petición en curso con datos ya en pantalla. */
+  actualizando: boolean
+}
+
+export function useFindings(): CargaHallazgos {
   const [estado, setEstado] = useState<EstadoHallazgos>(() =>
     hayApi
       ? { estado: 'cargando' }
       : { estado: 'listo', hallazgos: findingsRepository.getFindings(), fuente: 'ejemplo' },
   )
+  const [actualizando, setActualizando] = useState(false)
+  const { ronda, actualizar } = useAutoActualizar(hayApi)
 
   useEffect(() => {
     if (!hayApi) return
 
     const control = new AbortController()
+    setActualizando(true)
     clienteApi
       .listarHallazgos(control.signal)
       .then((respuesta) => {
@@ -40,14 +52,20 @@ export function useFindings(): EstadoHallazgos {
       })
       .catch((causa: unknown) => {
         if (control.signal.aborted) return
-        setEstado({
-          estado: 'error',
-          mensaje: causa instanceof Error ? causa.message : 'Error desconocido',
-        })
+        // Si ya había datos, se quedan: un tropiezo al actualizar no debe
+        // vaciar la tabla. Solo la primera carga muestra el error.
+        setEstado((anterior) =>
+          anterior.estado === 'listo'
+            ? anterior
+            : { estado: 'error', mensaje: causa instanceof Error ? causa.message : 'Error desconocido' },
+        )
+      })
+      .finally(() => {
+        if (!control.signal.aborted) setActualizando(false)
       })
 
     return () => control.abort()
-  }, [])
+  }, [ronda])
 
-  return estado
+  return { carga: estado, actualizar, actualizando }
 }

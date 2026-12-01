@@ -1,3 +1,4 @@
+export * from './useAutoActualizar'
 export * from './useDisclosure'
 export * from './useEscapeKey'
 export * from './useFilters'

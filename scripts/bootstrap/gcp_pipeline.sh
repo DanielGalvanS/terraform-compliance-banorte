@@ -212,7 +212,8 @@ roles_apply() {
     roles/servicenetworking.networksAdmin \
     roles/logging.configWriter \
     roles/iam.roleAdmin \
-    roles/run.admin; do
+    roles/run.admin \
+    roles/pubsub.admin; do
     rol_en_proyecto "${CUENTA_APPLY}" "${rol}"
   done
   # roles/logging.configWriter: roles/editor no incluye logging.sinks.create y
@@ -225,6 +226,9 @@ roles_apply() {
   # roles/run.admin: roles/editor crea servicios de Cloud Run pero no incluye
   # run.services.setIamPolicy, que hace falta para dejarlos públicos
   # (decisión 20).
+  # roles/pubsub.admin: roles/editor crea tópicos pero no incluye
+  # pubsub.topics.getIamPolicy/setIamPolicy, y modules/eventos deja publicar
+  # en el tópico solo al sink del audit log (403 en el primer apply).
   rol_en_bucket_estado "${CUENTA_APPLY}" roles/storage.objectUser
 }
 
