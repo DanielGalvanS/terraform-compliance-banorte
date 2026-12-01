@@ -59,10 +59,12 @@ export type Resource = {
   tags: Tag[]
 }
 
+/** Un módulo aprobado de `infra/modules`. */
 export type TerraformModule = {
+  /** El nombre de la carpeta, que es también el `modulo` de cada recurso. */
   name: string
-  resourceCount: number
-  icon: 'inventory' | 'shield' | 'cloud'
+  description: string
+  icon: 'inventory' | 'shield' | 'cloud' | 'lock'
 }
 
 export type InventorySummary = {
@@ -73,14 +75,20 @@ export type InventorySummary = {
   alert?: boolean
 }
 
+/** La red del ambiente, tal como la declara el código de Terraform. */
 export type NetworkTopology = {
   environment: Environment
   region: string
-  gateway: { name: string; detail: string }
+  /** Por dónde sale el tráfico de la subred privada. */
+  egress: { name: string; detail: string }
   vpc: {
     name: string
-    subnets: { name: string; cidr: string }[]
+    subnet: { name: string; cidr: string }
+    /** Lo que vive dentro de la subred. */
+    workloads: { name: string; detail: string }[]
+    /** Servicios administrados alcanzables solo desde la VPC. */
     services: string[]
   }
-  vpn: { name: string; detail: string }
+  /** Por dónde entra la administración. */
+  admin: { name: string; detail: string }
 }

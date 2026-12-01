@@ -1,5 +1,5 @@
 import type { EventoEvidenciaApi } from '@/shared/api'
-import type { EvidenceEntry } from '../model'
+import type { EvidenceEntry, EvidenceKind } from '../model'
 
 /**
  * Qué ocurrió, en palabras, según el tipo de evento.
@@ -15,6 +15,13 @@ const DESCRIPCIONES: Record<EventoEvidenciaApi['tipo'], string> = {
   'excepcion.revocada': 'Excepción revocada',
   'hallazgo.estado': 'Cambio de estado de hallazgo',
   'agente.decision': 'Decisión del agente',
+}
+
+function claseDe(tipo: EventoEvidenciaApi['tipo']): EvidenceKind {
+  if (tipo.startsWith('agente.')) return 'agente'
+  if (tipo.startsWith('excepcion.')) return 'excepcion'
+  if (tipo.startsWith('hallazgo.')) return 'hallazgo'
+  return 'otro'
 }
 
 /**
@@ -41,6 +48,7 @@ export function desdeApi(evento: EventoEvidenciaApi): EvidenceEntry {
 
   return {
     id: `EV-${String(evento.secuencia).padStart(4, '0')}`,
+    kind: claseDe(evento.tipo),
     description: `${DESCRIPCIONES[evento.tipo]}${transicion}`,
     dateLabel: new Date(evento.registradoEn).toLocaleString('es-MX', {
       day: 'numeric',

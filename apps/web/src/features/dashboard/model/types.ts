@@ -1,21 +1,14 @@
 import type { IconName } from '@/shared/ui'
 
-/** A run of text in a KPI footnote; `emphasis` renders it bold. */
-export type FootnoteSegment = {
-  text: string
-  emphasis?: boolean
-}
-
 export type Kpi = {
   id: string
   label: string
   icon: IconName
-  value: string
-  /** Rendered smaller next to the value, e.g. "min" or "h". */
-  unit?: string
+  /** `null` cuando la API no pudo responder esa cifra: se dice, no se inventa. */
+  value: string | null
   /** Highlights the primary metric of the page. */
   featured?: boolean
-  footnote?: FootnoteSegment[]
+  footnote?: string
   /** Replaces the footnote with a critical / high / medium count row. */
   severityBreakdown?: { critical: number; high: number; medium: number }
 }
@@ -27,16 +20,10 @@ export type FrameworkScore = {
 }
 
 export type FindingsTrend = {
-  /** One value per day, oldest first. */
+  /** Hallazgos detectados cada día, del más antiguo al de hoy. */
   points: number[]
   /** Labels keyed by index, so only milestone days are annotated. */
   labels: Record<number, string>
-  openToday: number
-  changeLabel: string
-}
-
-export type PostureSummary = {
-  headline: string
-  lastAssessment: string
-  badge: string
+  /** Suma de la ventana. */
+  total: number
 }
