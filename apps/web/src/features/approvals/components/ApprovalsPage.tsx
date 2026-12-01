@@ -79,7 +79,7 @@ export function ApprovalsPage() {
         description={
           hayApi
             ? 'Quien solicita no puede aprobar. Cada decisión, con su fundamento, queda en la cadena de evidencia.'
-            : 'Cada decisión queda firmada y registrada en el log inmutable de evidencias.'
+            : 'Cada decisión queda registrada en la cadena de evidencia.'
         }
       />
       {!puedeDecidir && (

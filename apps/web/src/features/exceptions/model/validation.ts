@@ -1,3 +1,4 @@
+import type { ErrorValidacion } from '@/shared/api'
 import type { NewExceptionInput } from './types'
 
 /** Shortest justification the compliance team accepts. */
@@ -21,7 +22,7 @@ export function validateNewException(
   const errors: ValidationErrors = {}
 
   if (!input.control) errors.control = 'Selecciona un hallazgo o control.'
-  if (!input.resource) errors.resource = 'Selecciona el recurso afectado.'
+  if (!input.resource.trim()) errors.resource = 'Indica el recurso afectado.'
   if (input.justification.trim().length < MIN_JUSTIFICATION_LENGTH) {
     errors.justification = `Escribe al menos ${MIN_JUSTIFICATION_LENGTH} caracteres.`
   }
@@ -33,4 +34,20 @@ export function validateNewException(
   if (!input.approver) errors.approver = 'Selecciona un aprobador.'
 
   return errors
+}
+
+/**
+ * Los rechazos de la API, por campo del formulario. La API valida con sus
+ * nombres (`justificacion`, `venceEl`); el formulario pinta con los suyos.
+ */
+export function erroresDeApi(causa: ErrorValidacion): ValidationErrors {
+  const errores: ValidationErrors = {}
+  for (const motivo of causa.motivos) {
+    if (motivo.campo === 'justificacion') errores.justification = motivo.mensaje
+    else if (motivo.campo === 'venceEl') errores.expiresOn = motivo.mensaje
+    else if (motivo.campo === 'control') errores.control = motivo.mensaje
+    else if (motivo.campo === 'recurso') errores.resource = motivo.mensaje
+    else if (motivo.campo === 'aprobador') errores.approver = motivo.mensaje
+  }
+  return errores
 }

@@ -14,7 +14,9 @@ export const findingColumns: Column<Finding>[] = [
     render: (row) => (
       <>
         <strong>{row.title}</strong>
-        <small>{row.id}</small>
+        {/* Antes iba aquí el UUID del hallazgo, que no le dice nada a quien
+            lee la tabla. El identificador sigue en el panel de detalle. */}
+        <small>Detectado {row.detectedAtLabel}</small>
       </>
     ),
   },
@@ -28,7 +30,8 @@ export const findingColumns: Column<Finding>[] = [
             queda como referencia para el auditor. */}
         <strong>{row.catalogControl ?? row.framework}</strong>
         <small>
-          {row.catalogControl ? `${row.framework} ${row.control}` : row.control}
+          {row.controlNote ??
+            (row.catalogControl ? `${row.framework} ${row.control}` : row.control)}
         </small>
       </>
     ),

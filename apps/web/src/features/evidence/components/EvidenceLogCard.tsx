@@ -56,7 +56,7 @@ export function EvidenceLogCard({ entries, integra, fuente }: EvidenceLogCardPro
       emptyMessage="Todavía no hay eventos en el registro"
       header={
         <CardHeader
-          title="Registro inmutable de evidencias"
+          title="Registro encadenado de evidencias"
           subtitle={subtitulo}
           aside={<Integridad integra={integra} fuente={fuente} />}
         />
