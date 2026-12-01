@@ -1,4 +1,4 @@
-import { Badge, DetailGrid, DetailSection, Icon } from '@/shared/ui'
+import { Badge, DetailGrid, DetailSection } from '@/shared/ui'
 import { environmentTone, severityTone } from '@/shared/model'
 import { formatDate } from '../model/expiry'
 import type { ComplianceException } from '../model'
@@ -96,16 +96,12 @@ export function ExceptionDetail({ exception }: { exception: ComplianceException 
       )}
       {exception.remediationPlan && (
         <DetailSection title="Plan de remediación">
-          <button type="button" className="table-action">
-            <Icon name="external" size={13} /> {exception.remediationPlan}
-          </button>
+          {/* Texto y no botón: no abría nada. */}
+          <p className="detail-copy">{exception.remediationPlan}</p>
         </DetailSection>
       )}
-      <DetailSection title="Evidencia registrada">
-        <button type="button" className="table-action">
-          <Icon name="evidence" size={13} /> evidencia-{exception.id.toLowerCase()}.pdf
-        </button>
-      </DetailSection>
+      {/* Sin «Evidencia registrada»: enseñaba un PDF que no existe. La
+          evidencia real de cada decisión está en Evidencia y reportes. */}
       <DetailSection title="Línea de tiempo">
         <Timeline exception={exception} />
       </DetailSection>

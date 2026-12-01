@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { Badge, Button, HumanOversightBanner } from '@/shared/ui'
 import { ENVIRONMENTS, severityTone, type Environment } from '@/shared/model'
 import { exceptionsRepository } from '../api/exceptionsRepository'
+import { useRecursosSugeridos } from '../hooks/useRecursosSugeridos'
 import { addDays, MAX_VALIDITY_DAYS, today, toIsoDate } from '../model/expiry'
 import { MIN_JUSTIFICATION_LENGTH, validateNewException } from '../model/validation'
 import type { ValidationErrors } from '../model/validation'
@@ -10,6 +11,11 @@ import type { NewExceptionInput } from '../model'
 type NewExceptionFormProps = {
   /** Environment selected in the top bar, used as the default. */
   defaultEnvironment: Environment
+  /**
+   * Control y recurso ya conocidos, cuando la excepción se pide desde un
+   * hallazgo. Quien la pide puede corregirlos antes de enviar.
+   */
+  initial?: Partial<Pick<NewExceptionInput, 'control' | 'resource'>>
   onCancel: () => void
   /**
    * Devuelve los errores que la API rechazó, por campo, o nada si aceptó.
@@ -32,10 +38,15 @@ function emptyForm(environment: Environment): NewExceptionInput {
 
 export function NewExceptionForm({
   defaultEnvironment,
+  initial,
   onCancel,
   onSubmit,
 }: NewExceptionFormProps) {
-  const [form, setForm] = useState<NewExceptionInput>(() => emptyForm(defaultEnvironment))
+  const [form, setForm] = useState<NewExceptionInput>(() => ({
+    ...emptyForm(defaultEnvironment),
+    ...initial,
+  }))
+  const recursos = useRecursosSugeridos()
   const [errors, setErrors] = useState<ValidationErrors>({})
 
   const minDate = toIsoDate(today())
@@ -97,12 +108,22 @@ export function NewExceptionForm({
       )}
       <label>
         Recurso afectado *
-        <select value={form.resource} onChange={(event) => update('resource', event.target.value)}>
-          <option value="">Buscar recurso…</option>
-          {exceptionsRepository.getResourceCatalog().map((resource) => (
-            <option key={resource}>{resource}</option>
+        {/* Campo de texto con sugerencias y no una lista cerrada: la lista
+            anterior eran cuatro recursos de ejemplo, así que no se podía pedir
+            una excepción para un recurso real. Las sugerencias son los
+            recursos con hallazgos sin cerrar. */}
+        <input
+          list="recursos-con-hallazgos"
+          value={form.resource}
+          onChange={(event) => update('resource', event.target.value)}
+          placeholder="Dirección de Terraform, por ejemplo google_compute_firewall.ssh"
+          spellCheck={false}
+        />
+        <datalist id="recursos-con-hallazgos">
+          {recursos.map((resource) => (
+            <option key={resource} value={resource} />
           ))}
-        </select>
+        </datalist>
         {errors.resource && <small className="field-error">{errors.resource}</small>}
       </label>
       <label>

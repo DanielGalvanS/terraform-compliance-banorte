@@ -74,3 +74,15 @@
   .decision-meta { grid-template-columns: 1fr; }
   .decision-meta > div:nth-child(odd) { border-right: 0; }
 }
+
+/* Corridas anteriores: solo el encabezado hasta que se despliegan. */
+.agent-anteriores { margin: 10px 2px 0; font-size: 12px; color: var(--slate-600); display: flex; align-items: center; gap: 8px; }
+.agent-anteriores span { font-size: 9px; font-weight: 700; padding: 2px 7px; border-radius: 9px; background: var(--slate-100); color: var(--slate-600); }
+.decision-plegada > summary { list-style: none; cursor: pointer; }
+.decision-plegada > summary::-webkit-details-marker { display: none; }
+.decision-plegada > summary .decision-head { padding-bottom: 15px; }
+.decision-plegada > summary:hover { background: var(--slate-50); }
+.decision-plegada > summary:focus-visible { outline: 2px solid var(--data-blue-500); outline-offset: -2px; }
+.decision-plegada[open] > summary .decision-head { padding-bottom: 0; }
+.decision-plegada > summary .decision-head h2::after { content: " · ver detalle"; font-size: 9px; font-weight: 600; color: var(--slate-500); letter-spacing: 0; }
+.decision-plegada[open] > summary .decision-head h2::after { content: " · ocultar"; }

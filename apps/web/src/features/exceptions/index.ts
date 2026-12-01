@@ -1,4 +1,6 @@
 export { ExceptionsPage } from './components/ExceptionsPage'
+export { NewExceptionForm } from './components/NewExceptionForm'
+export { erroresDeApi } from './model/validation'
 export { exceptionsRepository } from './api/exceptionsRepository'
 export { useExcepcionesApi } from './hooks/useExcepcionesApi'
 export { formatDate } from './model/expiry'
