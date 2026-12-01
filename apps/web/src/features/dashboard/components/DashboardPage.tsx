@@ -16,7 +16,7 @@ const SIN_KPIS: ReadonlySet<string> = new Set()
 
 export function DashboardPage() {
   const { navigate } = useNavigation()
-  const carga = useResumen()
+  const { carga, actualizar, actualizando } = useResumen()
   const enVivo = carga.estado === 'listo'
 
   // Con la API disponible, las cifras que sabe responder sustituyen a las de
@@ -38,9 +38,16 @@ export function DashboardPage() {
         action={
           // Sin «Exportar resumen»: no exportaba nada. El reporte exportable
           // real está en Evidencia y reportes.
-          <Button onClick={() => navigate('pipeline')} icon="pipeline">
-            Ver pipeline activo
-          </Button>
+          <>
+            {carga.estado !== 'sinApi' && (
+              <Button variant="secondary" icon="refresh" onClick={actualizar} disabled={actualizando}>
+                {actualizando ? 'Actualizando…' : 'Actualizar'}
+              </Button>
+            )}
+            <Button onClick={() => navigate('pipeline')} icon="pipeline">
+              Ver pipeline activo
+            </Button>
+          </>
         }
       />
       {carga.estado === 'error' && (

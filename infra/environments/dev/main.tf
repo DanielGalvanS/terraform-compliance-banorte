@@ -439,12 +439,28 @@ module "api" {
       "ci-plan@${var.project_id}.iam.gserviceaccount.com=Pipeline",
       "ci-apply@${var.project_id}.iam.gserviceaccount.com=Pipeline",
       "${module.iam.cuentas["app-eventos"]}=Pipeline",
+      # El agente registra su decisión con su propia cuenta y el rol Agente:
+      # leer y registrar su opinión, nunca decidir. plan.yml obtiene el token
+      # a través de ci-plan (ver google_service_account_iam_member más abajo).
+      "${module.iam.cuentas["app-agente"]}=Agente",
     ])
     # A qué repositorio pedirle drift.yml; solo se usa con el token.
     GITHUB_REPOSITORIO = var.repositorio_github
   })
 
   depends_on = [google_project_service.apis]
+}
+
+# El agente corre en plan.yml, que entra a GCP como ci-plan. Para registrar su
+# decisión en la API necesita un ID token de app-agente, la única cuenta a la
+# que la API reconoce el rol Agente. Se le permite a ci-plan, una cuenta
+# concreta, pedir ese token y nada más: OpenIdTokenCreator no da tokens de
+# acceso a GCP ni deja actuar como app-agente frente a ningún servicio de
+# Google, solo identificarse ante quien acepte su audiencia.
+resource "google_service_account_iam_member" "ci_plan_token_agente" {
+  service_account_id = "projects/${var.project_id}/serviceAccounts/${module.iam.cuentas["app-agente"]}"
+  role               = "roles/iam.serviceAccountOpenIdTokenCreator"
+  member             = "serviceAccount:ci-plan@${var.project_id}.iam.gserviceaccount.com"
 }
 
 # Cambios hechos a mano en GCP, entregados a la API en minutos, y el drift
