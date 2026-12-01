@@ -13,8 +13,9 @@ pipeline, no datos de ejemplo.
 
 - El título y la severidad salen del catálogo que sirve la API (el mismo
   mappings.yaml que evalúa la compuerta): nunca se inventan aquí.
-- Cada hallazgo lleva una Idempotency-Key derivada del veredicto: correr el
-  script dos veces con el mismo archivo no duplica nada.
+- Cada hallazgo lleva una Idempotency-Key derivada del PR, el control, el
+  recurso y el mensaje: correr el script dos veces, o volver a evaluar el
+  mismo PR con más commits, no duplica nada.
 - API_TOKEN es el token de la sesión de quien lo corre (rol Compliance Lead o
   Pipeline), no una contraseña: el script nunca pide ni guarda contraseñas.
   Ver docs/despliegue.md, paso 6.
@@ -111,7 +112,12 @@ def principal(argv: list[str] | None = None, pedir_fn=pedir) -> int:
         return 0
 
     violaciones = leer_violaciones(veredicto)
-    origen = f"pr-{args.pr or 'sin-numero'}|{veredicto.get('commit', '')}"
+    # Con PR, la clave no lleva el commit: la misma violación del mismo PR es
+    # el mismo hallazgo aunque el PR reciba más commits. Con el commit en la
+    # clave, cada corrida de un PR bloqueado duplicaba todos sus hallazgos.
+    # Sin PR (corrida a mano) el commit es lo único que distingue un veredicto
+    # de otro.
+    origen = f"pr-{args.pr}" if args.pr else f"sin-pr|{veredicto.get('commit', '')}"
     if args.seco:
         for v in violaciones:
             print(f"{v.control}  {v.recurso}  ({clave_idempotencia(origen, v)})")
