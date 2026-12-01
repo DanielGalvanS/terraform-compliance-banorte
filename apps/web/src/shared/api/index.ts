@@ -8,7 +8,9 @@ export {
   URL_API,
 } from './cliente'
 export type {
+  ClasificacionAgenteApi,
   CoberturaMarco,
+  DecisionAgenteApi,
   EventoEvidenciaApi,
   ExcepcionApi,
   FiltroReporteApi,
@@ -19,6 +21,7 @@ export type {
   ReporteApi,
   RespuestaEvidencia,
   RespuestaExcepciones,
+  RespuestaDecisiones,
   RespuestaHallazgos,
   RespuestaRecursos,
   RespuestaResumen,

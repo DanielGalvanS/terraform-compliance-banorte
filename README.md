@@ -37,7 +37,7 @@ docs/          Arquitectura, decisiones y resultados
 | Despliegue con aprobación humana | `Aplicar cambios` y `Desplegar aplicaciones`, con el environment `dev` |
 | Ambiente `dev` | Desplegado en GCP: red, VMs, Cloud SQL, KMS, Cloud Run |
 | Detección de drift | `drift.yml`: programado cada hora; GitHub lo ejecuta con retraso, en la práctica cada 5–11 h; se puede lanzar a mano |
-| Frontend | En Cloud Run; 10 pantallas (acceso y 9 rutas). 7 llaman a la API (acceso, visión general en parte, hallazgos, excepciones, aprobaciones, inventario, evidencia); agente, pipeline y rendimiento usan datos fijos marcados como «Datos de ejemplo» |
+| Frontend | En Cloud Run; 10 pantallas (acceso y 9 rutas). 8 llaman a la API (acceso, visión general en parte, hallazgos, excepciones, aprobaciones, inventario, agente, evidencia); pipeline y rendimiento usan datos fijos marcados como «Datos de ejemplo» |
 | API REST | En Cloud Run, login con Identity Platform; hallazgos, excepciones y decisiones en Cloud SQL por IP privada, evidencia en bucket |
 | Reportes | `GET /api/v1/reportes/cumplimiento` en JSON o CSV, descargable desde la pantalla de evidencia |
 | Agente de IA | En `plan.yml`: cuando la compuerta bloquea, explica y prioriza las violaciones en un comentario del PR (secret `GOOGLE_API_KEY`, llave de AI Studio). No cambia el veredicto |

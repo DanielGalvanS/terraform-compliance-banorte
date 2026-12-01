@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { AgentPage } from '@/features/agent'
 import { ApprovalsPage } from '@/features/approvals'
 import { DashboardPage } from '@/features/dashboard'
 import { EvidencePage } from '@/features/evidence'
@@ -47,9 +48,10 @@ export const routes: Route[] = [
     icon: 'approvals',
     render: () => <ApprovalsPage />,
   },
-  // Sin «Agente de IA»: la pantalla era solo de ejemplo y el agente no corre en
-  // el pipeline (Vertex pide cuenta de pago). Su trabajo se ve en la CLI de
-  // apps/agent. El código queda en features/agent para cuando corra.
+  // El agente corre en plan.yml cuando la compuerta bloquea y registra su
+  // decisión en la API. La pantalla solo muestra esas decisiones: sin API no
+  // enseña datos de ejemplo.
+  { id: 'agent', label: 'Agente de IA', icon: 'agent', render: () => <AgentPage /> },
   {
     id: 'performance',
     label: 'Rendimiento',
