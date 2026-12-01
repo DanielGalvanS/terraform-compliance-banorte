@@ -12,6 +12,7 @@ export type {
   CoberturaMarco,
   DecisionAgenteApi,
   EjecucionApi,
+  EstadoHallazgoApi,
   EventoEvidenciaApi,
   ExcepcionApi,
   FiltroReporteApi,

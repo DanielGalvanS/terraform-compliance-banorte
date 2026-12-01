@@ -101,6 +101,9 @@ function revisarSesion(respuesta: Response) {
 }
 
 /** Motivos de rechazo que devuelve la API cuando una solicitud no cumple. */
+/** Estados a los que se puede llevar un hallazgo a mano; ver `cambiarEstadoHallazgo`. */
+export type EstadoHallazgoApi = HallazgoApi['estado']
+
 export type MotivoRechazo = { campo: string; mensaje: string }
 
 
@@ -187,13 +190,17 @@ function consulta(parametros: Record<string, string | undefined>): string {
   return definidos.length === 0 ? '' : `?${new URLSearchParams(definidos).toString()}`
 }
 
-async function enviar<T>(ruta: string, cuerpo: unknown): Promise<T> {
+async function enviar<T>(
+  ruta: string,
+  cuerpo: unknown,
+  metodo: 'POST' | 'PATCH' = 'POST',
+): Promise<T> {
   if (!hayApi) throw new ErrorApi('No hay API configurada')
 
   let respuesta: Response
   try {
     respuesta = await fetch(`${URL_API}${ruta}`, {
-      method: 'POST',
+      method: metodo,
       headers: cabeceras({ 'content-type': 'application/json' }),
       body: JSON.stringify(cuerpo),
       signal: AbortSignal.timeout(TIEMPO_LIMITE_MS),
@@ -237,6 +244,18 @@ export const clienteApi = {
     pedir<RespuestaEvidencia>('/evidencia', señal),
   iniciarSesion: (credenciales: CredencialesApi) => enviar<SesionApi>('/sesion', credenciales),
   yo: (señal?: AbortSignal) => pedir<YoApi>('/yo', señal),
+  /**
+   * Cambia el estado de un hallazgo. Quién lo cambia sale del token y el
+   * comentario queda en la evidencia. La API decide si la transición vale:
+   * 409 si el estado actual no la permite o lo cubre una excepción, 422 si
+   * falta el comentario.
+   */
+  cambiarEstadoHallazgo: (id: string, estado: EstadoHallazgoApi, comentario: string) =>
+    enviar<HallazgoApi>(
+      `/hallazgos/${encodeURIComponent(id)}/estado`,
+      { estado, comentario },
+      'PATCH',
+    ),
   /** El reporte de cumplimiento como archivo, en JSON o CSV según `formato`. */
   descargarReporte: (filtro: FiltroReporteApi) =>
     descargar(

@@ -1,15 +1,26 @@
-import { Badge, Button, DetailGrid, DetailSection, Drawer, Icon, TagList } from '@/shared/ui'
+import type { ReactNode } from 'react'
+import { Badge, DetailGrid, DetailSection, Drawer, Icon, TagList } from '@/shared/ui'
 import { severityTone } from '@/shared/model'
+import type { EstadoAnalisis } from '../hooks/useAnalisisAgente'
 import type { Finding } from '../model'
+import { AgentAnalysis } from './AgentAnalysis'
 
 type FindingDrawerProps = {
   finding: Finding
+  /** Las decisiones del agente, para mostrar la que explica este hallazgo. */
+  analisis: EstadoAnalisis
+  /**
+   * Acciones reales sobre el hallazgo (cambiar estado, pedir excepción). Sin
+   * API no hay ninguna: el prototipo no finge que un botón hizo algo.
+   */
+  actions?: ReactNode
   onClose: () => void
-  /** Confirms an action taken from the drawer, e.g. "Ticket COMP-472 creado". */
-  onAction: (message: string) => void
 }
 
-export function FindingDrawer({ finding, onClose, onAction }: FindingDrawerProps) {
+export function FindingDrawer({ finding, analisis, actions, onClose }: FindingDrawerProps) {
+  const diff = finding.remediation
+  const hayDiff = diff !== undefined && diff.removed.length + diff.added.length > 0
+
   return (
     <Drawer
       onClose={onClose}
@@ -17,22 +28,10 @@ export function FindingDrawer({ finding, onClose, onAction }: FindingDrawerProps
         <>
           <Badge tone={severityTone(finding.severity)}>{finding.severity}</Badge>
           <h2>{finding.title}</h2>
-          <code>{finding.id}</code>
+          <code title={finding.id}>Hallazgo {finding.id.slice(0, 8)}</code>
         </>
       }
-      footer={
-        <>
-          <Button icon="branch" onClick={() => onAction('Abriendo PR de remediación #143…')}>
-            Ver PR de remediación
-          </Button>
-          <Button variant="secondary" onClick={() => onAction('Ticket COMP-472 creado')}>
-            Escalar a ticket
-          </Button>
-          <Button variant="ghost" onClick={() => onAction('Solicitud de excepción iniciada')}>
-            Solicitar excepción
-          </Button>
-        </>
-      }
+      footer={actions}
     >
       <div className="drawer-body">
         <DetailGrid
@@ -41,14 +40,21 @@ export function FindingDrawer({ finding, onClose, onAction }: FindingDrawerProps
             { label: 'AMBIENTE', value: <strong>{finding.environment}</strong> },
             { label: 'ORIGEN', value: <strong>{finding.origin}</strong> },
             { label: 'DETECTADO', value: <strong>{finding.detectedAtLabel}</strong> },
+            {
+              label: 'ESTADO',
+              value: <strong>{finding.state}</strong>,
+              ...(finding.exception
+                ? { hint: `${finding.exception.code}, vence ${finding.exception.expiresOn}` }
+                : {}),
+            },
           ]}
         />
-        <DetailSection title="Control violado">
+        <DetailSection title={finding.catalogControl ? 'Control violado' : 'Qué se detectó'}>
           <div className="control-box">
             <Icon name="shield" />
             <div>
               <strong>
-                {finding.catalogControl
+                {finding.catalogControl && finding.catalogControl !== finding.violatedControl.code
                   ? `${finding.catalogControl} · ${finding.violatedControl.code}`
                   : finding.violatedControl.code}
               </strong>
@@ -67,32 +73,23 @@ export function FindingDrawer({ finding, onClose, onAction }: FindingDrawerProps
         <DetailSection title="Evidencia">
           <pre>{finding.evidence}</pre>
         </DetailSection>
-        <div className="agent-explain">
-          <span>
-            <Icon name="agent" />
-          </span>
-          <div>
-            <small>EXPLICACIÓN DEL AGENTE</small>
-            <p>{finding.explanation.text}</p>
-            <strong>
-              Confianza: {finding.explanation.confidencePercent}% · {finding.explanation.engine}
-            </strong>
-          </div>
-        </div>
-        <DetailSection title="Remediación propuesta">
-          <div className="diff">
-            {finding.remediation.removed.map((line) => (
-              <code className="remove" key={line}>
-                {line}
-              </code>
-            ))}
-            {finding.remediation.added.map((line) => (
-              <code className="add" key={line}>
-                {line}
-              </code>
-            ))}
-          </div>
-        </DetailSection>
+        <AgentAnalysis finding={finding} analisis={analisis} />
+        {hayDiff && (
+          <DetailSection title="Remediación propuesta">
+            <div className="diff">
+              {diff.removed.map((line) => (
+                <code className="remove" key={line}>
+                  {line}
+                </code>
+              ))}
+              {diff.added.map((line) => (
+                <code className="add" key={line}>
+                  {line}
+                </code>
+              ))}
+            </div>
+          </DetailSection>
+        )}
       </div>
     </Drawer>
   )

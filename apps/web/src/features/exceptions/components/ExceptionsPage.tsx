@@ -16,7 +16,7 @@ import {
 } from '@/shared/ui'
 import { defaultExceptionFilters, exceptionsRepository } from '../api/exceptionsRepository'
 import { useExcepcionesApi } from '../hooks/useExcepcionesApi'
-import type { ValidationErrors } from '../model/validation'
+import { erroresDeApi } from '../model/validation'
 import { exceptionStateTone, type ComplianceException } from '../model'
 import { ExceptionDetail } from './ExceptionDetail'
 import { ExceptionFilters } from './ExceptionFilters'
@@ -150,15 +150,7 @@ export function ExceptionsPage() {
               } catch (causa) {
                 // La API rechaza por campo: se pintan en el formulario en vez
                 // de mostrar un mensaje genérico que no dice qué corregir.
-                if (causa instanceof ErrorValidacion) {
-                  const errores: ValidationErrors = {}
-                  for (const motivo of causa.motivos) {
-                    if (motivo.campo === 'justificacion') errores.justification = motivo.mensaje
-                    else if (motivo.campo === 'venceEl') errores.expiresOn = motivo.mensaje
-                    else if (motivo.campo === 'control') errores.control = motivo.mensaje
-                  }
-                  return errores
-                }
+                if (causa instanceof ErrorValidacion) return erroresDeApi(causa)
                 toast.show('No se pudo enviar la excepción')
                 return
               }

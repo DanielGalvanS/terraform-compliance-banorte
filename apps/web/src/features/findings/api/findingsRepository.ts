@@ -34,7 +34,9 @@ export const findingsRepository = {
     return {
       counts: (SEVERITIES as Severity[]).map((severity) => ({
         severity,
-        count: rows.filter((f) => f.severity === severity).length,
+        // Un hallazgo cerrado ya no cuenta como riesgo: si contara, cerrar
+        // uno no movería las cifras de arriba.
+        count: rows.filter((f) => f.severity === severity && f.state !== 'Cerrado').length,
       })),
       totalLabel: `${rows.length} hallazgos · ${abiertos} abiertos`,
     }

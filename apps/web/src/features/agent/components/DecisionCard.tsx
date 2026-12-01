@@ -99,17 +99,22 @@ type DecisionCardProps = {
   decision: Decision
   /** Abre la primera clasificación: la decisión más reciente se lee sin hacer clic. */
   destacada?: boolean
+  /**
+   * Muestra solo el encabezado hasta que se despliega. Un pull request
+   * bloqueado se analiza en cada corrida: las anteriores casi repiten a la
+   * última y, abiertas, la entierran.
+   */
+  plegada?: boolean
 }
 
-export function DecisionCard({ decision, destacada = false }: DecisionCardProps) {
+export function DecisionCard({ decision, destacada = false, plegada = false }: DecisionCardProps) {
   const estado = ESTADOS[decision.estado]
   const veredicto = VEREDICTOS[decision.resultadoCompuerta]
   const ordenadas = [...decision.clasificaciones].sort(
     (a, b) => a.prioridad - b.prioridad || a.violacion.localeCompare(b.violacion),
   )
 
-  return (
-    <Card className="decision">
+  const encabezado = (
       <div className="decision-head">
         <div>
           <h2>{titulo(decision)}</h2>
@@ -123,7 +128,10 @@ export function DecisionCard({ decision, destacada = false }: DecisionCardProps)
           <Badge tone={estado.tono}>{estado.texto}</Badge>
         </div>
       </div>
+  )
 
+  const cuerpo = (
+    <>
       {decision.resumen && <p className="decision-resumen">{decision.resumen}</p>}
       {decision.error && <p className="decision-error">Motivo: {decision.error}</p>}
 
@@ -167,6 +175,22 @@ export function DecisionCard({ decision, destacada = false }: DecisionCardProps)
           </dd>
         </div>
       </dl>
+    </>
+  )
+
+  if (plegada) {
+    return (
+      <details className="card decision decision-plegada">
+        <summary>{encabezado}</summary>
+        {cuerpo}
+      </details>
+    )
+  }
+
+  return (
+    <Card className="decision">
+      {encabezado}
+      {cuerpo}
     </Card>
   )
 }

@@ -23,3 +23,34 @@
 .diff code { display: block; font-size: 9px; padding: 4px 7px; }
 .diff .remove { color: #ff9aa5; background: rgba(207,38,57,.13); }
 .diff .add { color: #68e6ad; background: rgba(10,147,96,.13); }
+
+/* Análisis del agente dentro del hallazgo y cambio de estado. */
+.agent-explain.vacio { background: var(--slate-50); border-color: var(--slate-200); }
+.agent-explain.vacio > span { background: var(--slate-100); color: var(--slate-500); }
+.agent-explain.vacio p { margin-bottom: 0; color: var(--slate-600); }
+.agent-analisis { margin-top: 17px; border: 1px solid var(--slate-200); border-radius: 8px; overflow: hidden; }
+.agent-analisis small { display: block; font-size: 7px; letter-spacing: .6px; font-weight: 700; color: var(--slate-500); margin-bottom: 5px; }
+.agent-analisis-head { display: flex; gap: 10px; align-items: center; padding: 12px 13px; background: var(--slate-50); border-bottom: 1px solid var(--slate-100); }
+.agent-analisis-head strong { font-size: 9px; color: var(--slate-700); font-weight: 600; }
+.agent-analisis-head code { font-family: "JetBrains Mono", monospace; font-size: 9px; }
+.agent-analisis-head small { margin-bottom: 3px; }
+.agent-analisis-icono { width: 30px; height: 30px; background: var(--blue-100); color: var(--blue-600); border-radius: 6px; display: grid; place-items: center; flex-shrink: 0; }
+.agent-analisis-cifras { display: grid; grid-template-columns: auto 1fr 1fr; gap: 18px; padding: 12px 13px; border-bottom: 1px solid var(--slate-100); align-items: start; }
+.agent-analisis-cifras > span { display: flex; flex-direction: column; min-width: 0; }
+.agent-analisis-cifras strong { font-size: 10px; color: var(--navy-950); }
+.agent-analisis-cifras .prioridad { align-self: flex-start; }
+.agent-analisis-texto { padding: 13px; }
+.agent-analisis-texto p { font-size: 10px; line-height: 1.65; color: var(--slate-700); margin: 0 0 12px; }
+.agent-analisis-texto p:last-child { margin-bottom: 0; }
+.agent-analisis-pie { margin: 0; padding: 9px 13px; background: var(--slate-50); border-top: 1px solid var(--slate-100); font-size: 8px; color: var(--slate-500); }
+
+.finding-cambio { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.finding-cambio label { display: flex; flex-direction: column; gap: 6px; font-size: 9px; font-weight: 600; color: var(--slate-700); }
+.finding-cambio textarea { min-height: 62px; resize: vertical; border: 1px solid var(--slate-300); border-radius: 5px; padding: 8px; outline: none; font: inherit; font-size: 11px; font-weight: 400; }
+.finding-cambio textarea:focus { border-color: var(--blue-600); box-shadow: 0 0 0 3px var(--blue-100); }
+.finding-cambio-botones { display: flex; gap: 7px; justify-content: flex-end; }
+.finding-cambio .field-error { font-size: 9px; }
+.finding-sin-acciones { margin: 0; font-size: 10px; line-height: 1.5; color: var(--slate-600); }
+.drawer-actions { flex-wrap: wrap; }
+/* El mensaje de la compuerta es una línea larga: que se lea sin desplazar. */
+.drawer-body pre { white-space: pre-wrap; overflow-wrap: anywhere; }

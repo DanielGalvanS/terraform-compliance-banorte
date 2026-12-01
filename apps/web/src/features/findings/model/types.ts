@@ -2,7 +2,7 @@ import type { Environment, Severity } from '@/shared/model'
 
 export type FindingOrigin = 'Plan' | 'Drift' | 'Evento' | 'Auditoría'
 
-export type FindingState = 'Abierto' | 'En remediación' | 'Excepción'
+export type FindingState = 'Abierto' | 'En remediación' | 'Excepción' | 'Cerrado'
 
 /** The control a finding violates, plus its equivalents in other frameworks. */
 export type ViolatedControl = {
@@ -41,11 +41,23 @@ export type Finding = {
   environment: Environment
   state: FindingState
   detectedAtLabel: string
+  /**
+   * Lo que la columna «Control / marco» muestra bajo el control. Solo lo pone
+   * el mapeo de la API; los datos de ejemplo usan marco y número.
+   */
+  controlNote?: string
+  /** La excepción vigente que lo cubre, si la hay. Mientras exista, el estado no se cambia a mano. */
+  exception?: { code: string; expiresOn: string }
   violatedControl: ViolatedControl
   /** Terraform excerpt that proves the finding. */
   evidence: string
-  explanation: AgentExplanation
-  remediation: RemediationDiff
+  /**
+   * Explicación y remediación que acompañan a los datos de ejemplo. Un
+   * hallazgo de la API no las trae: su análisis sale de las decisiones del
+   * agente (`useAnalisisAgente`), y si no hay ninguna, la pantalla lo dice.
+   */
+  explanation?: AgentExplanation
+  remediation?: RemediationDiff
 }
 
 export type SeverityCount = {
