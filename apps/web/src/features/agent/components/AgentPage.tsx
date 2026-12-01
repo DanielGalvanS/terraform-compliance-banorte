@@ -5,16 +5,21 @@ import { DecisionCard } from './DecisionCard'
 import { LimitsCard } from './LimitsCard'
 import { PermissionsCard } from './PermissionsCard'
 
+/**
+ * Las cifras de violaciones y confianza son de la corrida más reciente. Un
+ * pull request bloqueado se vuelve a analizar en cada corrida: sumar todas
+ * contaría tres veces las mismas cuatro violaciones.
+ */
 function resumen(decisiones: Decision[]) {
-  const clasificaciones = decisiones.flatMap((d) => d.clasificaciones)
+  const ultima = decisiones[0]?.clasificaciones ?? []
   const confianza =
-    clasificaciones.length === 0
+    ultima.length === 0
       ? null
-      : Math.round(clasificaciones.reduce((suma, c) => suma + c.confianza, 0) / clasificaciones.length)
+      : Math.round(ultima.reduce((suma, c) => suma + c.confianza, 0) / ultima.length)
   return {
     decisiones: decisiones.length,
-    violaciones: clasificaciones.length,
-    urgentes: clasificaciones.filter((c) => c.prioridad === 1).length,
+    violaciones: ultima.length,
+    urgentes: ultima.filter((c) => c.prioridad === 1).length,
     confianza,
     ajustes: decisiones.reduce((suma, d) => suma + d.ajustes.length, 0),
   }
@@ -91,24 +96,24 @@ export function AgentPage() {
       {titulo}
       <div className="agent-stats">
         <StatCard
-          label="Decisiones registradas"
+          label="Corridas del agente"
           value={cifras.decisiones}
-          footnote="Una por cada corrida del agente"
+          footnote="Una decisión registrada por corrida"
         />
         <StatCard
-          label="Violaciones explicadas"
+          label="Violaciones en la última corrida"
           value={cifras.violaciones}
           footnote={`${cifras.urgentes} con prioridad 1`}
         />
         <StatCard
           label="Confianza media"
           value={cifras.confianza === null ? '—' : `${cifras.confianza}%`}
-          footnote="De sus explicaciones, no del veredicto"
+          footnote="De la última corrida; no del veredicto"
         />
         <StatCard
           label="Correcciones del código"
           value={cifras.ajustes}
-          footnote="Veces que el código ajustó al modelo"
+          footnote="Veces que el código ajustó al modelo, en total"
         />
       </div>
       <div className="agent-layout">
@@ -122,9 +127,19 @@ export function AgentPage() {
               </p>
             </Card>
           ) : (
-            carga.decisiones.map((decision, indice) => (
-              <DecisionCard key={decision.id} decision={decision} destacada={indice === 0} />
-            ))
+            <>
+              <DecisionCard decision={carga.decisiones[0]!} destacada />
+              {carga.decisiones.length > 1 && (
+                <>
+                  <h2 className="agent-anteriores">
+                    Corridas anteriores <span>{carga.decisiones.length - 1}</span>
+                  </h2>
+                  {carga.decisiones.slice(1).map((decision) => (
+                    <DecisionCard key={decision.id} decision={decision} plegada />
+                  ))}
+                </>
+              )}
+            </>
           )}
         </div>
         {lateral}
